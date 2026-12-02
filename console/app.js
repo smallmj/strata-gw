@@ -1247,6 +1247,52 @@ function bandRows(by){
   }
   return out
 }
+var MF_TT={
+  name:[tt("模型名","model"),""],ctxwin:[tt("上下文窗口","context window"),""],
+  engver:[tt("引擎版本","engine version"),""],decavg:[tt("解码 运行均值","decode run avg"),""],
+  preavg:[tt("预填 运行均值","prefill run avg"),""],perreq:[tt("每次请求","per request"),""],
+  reuse:[tt("前缀复用","prefix reuse"),""],win:[tt("统计窗口","run window"),""]
+};
+var MFLOWS=[
+  {label:tt("模型","model"),keys:["name","ctxwin","engver"]},
+  {label:tt("运行统计","run stats"),keys:["decavg","preavg","perreq","reuse","win"]}
+];
+function modelTile(k,val,sub,ph){
+  return '<div class="tile'+(ph?" ph":"")+'"><div class="lab">'+MF_TT[k][0]+'</div>'+
+    '<div class="val">'+val+'</div><div class="sub">'+sub+'</div></div>'
+}
+function modelRow(d,loaded){
+  var eng=(d&&d.engine)||{},t=(d&&d.totals)||{},st=(d&&d.hardware_static)||{};
+  var win=eng.max_context?kfmt(eng.max_context)+tt(" 上下文"," context"):"–";
+  var ver=eng.version?("v"+eng.version):"–";
+  var decAvg=(t.decode_ms&&t.output_tokens)?fnum(t.output_tokens/(t.decode_ms/1000),1)+" t/s":"–";
+  var readTok=(t.prompt_tokens||0)-(t.reused||0);
+  var preAvg=(t.prompt_ms>0&&readTok>0)?fnum(readTok/(t.prompt_ms/1000),0)+" t/s":"–";
+  var perreq=t.requests?(kfmt((t.prompt_tokens||0)/t.requests)+tt(" 进"," in")+" · "+
+              kfmt((t.output_tokens||0)/t.requests)+tt(" 出"," out")):"–";
+  var reuse=(t.prompt_tokens>0)?Math.round(100*(t.reused||0)/t.prompt_tokens)+"%":"–";
+  var winSince=t.since?tstr(t.since).slice(0,5)+tt(" 起"," since"):"–";
+  var winN=t.requests?(num(t.requests)+tt(" 请求"," reqs")):"";
+  var by={};
+  by.name=modelTile("name",(loaded!==false&&eng.model)?esc(eng.model):"–",st.gpu_name?esc(st.gpu_name):"",false);
+  by.ctxwin=modelTile("ctxwin",win,"",false);
+  by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
+  by.decavg=modelTile("decavg",decAvg,tt("生成 token / 解码时长","generated tok over decode time"),false);
+  by.preavg=modelTile("preavg",preAvg,tt("只数真正读入的 token","tokens actually read"),false);
+  by.perreq=modelTile("perreq",perreq,tt("每次请求的平均进出","mean in/out per request"),false);
+  by.reuse=modelTile("reuse",reuse,tt("prompt 中来自复用的比例","of prompt tokens reused"),false);
+  by.win=modelTile("win",winSince,winN,false);
+  var out=[];
+  for(var i=0;i<MFLOWS.length;i++){out.push(mgrp(MFLOWS[i],by))}
+  return '<div class="mrow">'+out.join("")+'</div>'
+}
+function modelRowPh(){
+  var by={},i;
+  for(i in MF_TT){by[i]=modelTile(i,"–",tt("载入后点亮","lights up once loaded"),true)}
+  var out=[];
+  for(i=0;i<MFLOWS.length;i++){out.push(mgrp(MFLOWS[i],by))}
+  return '<div class="mrow">'+out.join("")+'</div>'
+}
 var MONTS=0,HTEMP=90,HRAM=95,HPOW=95; /* at-a-glance worry thresholds: degC / % of system RAM / % of the GPU power cap */
 function paintHealth(d,hw,rp){
   var h=document.getElementById("mon-health");if(!h)return;
@@ -1390,7 +1436,7 @@ function monTiles(d,loaded){
   by.ctx=ctxTile(d,loaded);
   by.cache=cacheTile(d);
   by.ram=ramTile(d);
-  return bandRows(by).join("");
+  return modelRow(d,loaded)+bandRows(by).join("");
 }
 /* the pre-load face: same bands, same tiles, every figure a quiet dash */
 function monTilesPh(){
@@ -1402,7 +1448,7 @@ function monTilesPh(){
   by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
-  return bandRows(by).join("");
+  return modelRowPh()+bandRows(by).join("");
 }
 function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}
 /* the totals line under #mon: one sentence over the engine's own totals window
