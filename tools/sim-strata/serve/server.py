@@ -1,4 +1,5 @@
-# protocol snapshot: Strata v0.2.16 / engine 0.1.62 (pinned 2026-11-19)
+# protocol face: Strata v0.2.16 / engine 0.1.62 (pinned 2026-11-19);
+# SIM_STRATA_FACES=new also answers the newer monitor shapes (kit contract face).
 """sim-strata serve/server.py - the FAKE engine, spoken to by the gateway.
 
 The gateway spawns exactly the real command line:
@@ -33,6 +34,87 @@ STATE = {"loaded": False, "name": "sim-model", "max_context": 131072,
 CCACHE_MODE = os.environ.get("SIM_STRATA_CCACHE", "on")
 HEAT_MODE = os.environ.get("SIM_STRATA_HEAT", "on")
 MCP_MODE = os.environ.get("SIM_STRATA_MCP", "empty")
+# SIM_STRATA_FACES=new adds the newer-engine faces the monitor board reads:
+# the engine generation marker, the rate-window field, the parallel slot
+# extras, the per-card readings with the weakest PCIe link, and a widened
+# request window (SIM_STRATA_ROWS declares how many rows the kit keeps).
+# Default stays the single-card / older face so every existing pin keeps
+# its meaning. Contract pins only: no console code consumes these yet.
+FACES = os.environ.get("SIM_STRATA_FACES", "single")
+SIM_ROWS = int(os.environ.get("SIM_STRATA_ROWS", "12"))
+KIT_ROWS = 60 if SIM_ROWS > 12 else 0
+
+
+def _wide_rows(n):
+    """The widened request window face: n finished rows, newest last in the
+    engine's own deque, newest first here (metrics ships it reversed). Values
+    fake, shape true; ids stay positive so the console can key a window by id."""
+    t0 = 1_700_000_000.0
+    out = []
+    for i in range(n):
+        prompt = 40000 + 121 * i
+        reused = int(prompt * 0.9)
+        out.append({"id": i + 1, "projection": None, "time": t0 + 60.0 * i,
+                    "duration_s": 2.0 + 0.13 * (i % 29), "finish": "stop",
+                    "gen": 1, "prompt_tokens": prompt, "reused": reused,
+                    "output_tokens": 200 + 7 * (i % 41),
+                    "first_engine_token_s": 0.4 + 0.01 * (i % 17),
+                    "prompt_total": prompt, "prompt_read": prompt - reused,
+                    "reasoning_recoveries": 0, "engine_generated": 1,
+                    "prompt_ms": 400.0 + 11.0 * (i % 37),
+                    "decode_ms": 1500.0 + 37.0 * (i % 53),
+                    "decode_tok_s": round((200 + 7 * (i % 41)) / 1.53, 1),
+                    "hit_rate": 0.90 + 0.0012 * (i % 61),
+                    "pcie_share": 0.02 + 0.0004 * (i % 23),
+                    "ram_blobs": 0, "file_blobs": 0, "file_mb": 0.0,
+                    "drafts_offered": 4 + (i % 9), "drafts_accepted": 2 + (i % 5)})
+    out.reverse()
+    return out
+
+
+def _new_face(_m):
+    """Mutate the canned metrics into the newer-engine face (ADR-0002 shapes;
+    the kit reports, it never computes anything the console should re-derive)."""
+    eng = _m["engine"]
+    eng["gen"] = 7                       # process generation marker
+    eng["pool_workers"] = 4
+    eng["prefill_cap"] = 2048
+    eng["vram_free_mib"] = 1024
+    eng["pcie_frac"] = 0.25
+    live = _m["live"]
+    live["tok_s_window_s"] = 5
+    live.update(parallel=2, running=2, waiting=1, admitting=0, outside_slots=1,
+                par_counters={"admitted": 41, "finished": 39},
+                slots=[{"slot": 0, "state": "generating", "prompt_tokens": 1200,
+                        "prompt_read": 1200, "generated": 320, "elapsed_s": 3.1,
+                        "tok_s": 103.0},
+                       {"slot": 1, "state": "idle", "held_tokens": 900},
+                       {"slot": 2, "state": "idle", "held_tokens": 0}],
+                replicas=[{"id": 0, "state": "ready", "requests": 39}],
+                split_serve={"handovers": 2, "bytes_moved_mib": 640})
+    gpus = [{"index": 0, "util": 62, "mem_used": 10_000_000_000,
+             "mem_total": 12 * 2**30, "temp": 71, "power": 210.0,
+             "power_limit": 300.0, "pcie_gen": 4, "pcie_gen_max": 4,
+             "pcie_width": 16, "pcie_width_max": 16},
+            {"index": 1, "util": 44, "mem_used": 8_000_000_000,
+             "mem_total": 12 * 2**30, "temp": 66, "power": 150.0,
+             "power_limit": 300.0, "pcie_gen": 3, "pcie_gen_max": 4,
+             "pcie_width": 8, "pcie_width_max": 16}]
+    hw = _m["hardware"]
+    hw["gpus"] = gpus
+    hw["gpu_pcie_bottleneck"] = gpus[1]          # the card with the weakest link
+    if KIT_ROWS:
+        # the window holds KIT_ROWS; the default query ships only the newest
+        # dozen, exactly like the engine (requests_kept says the real size)
+        _m["requests"] = _wide_rows(KIT_ROWS)[:12]
+        _m["requests_kept"] = KIT_ROWS
+        t = _m["totals"]
+        t.update(requests=KIT_ROWS, prompt_tokens=2_600_000, reused=2_340_000,
+                 output_tokens=41_000, prompt_ms=61_000.0, decode_ms=355_000.0,
+                 since=1_699_900_000.0)
+    return _m
+
+
 HEAT_LAYERS, HEAT_EXPERTS = 4, 8    # kit-shrunken (real box: 48x512), shape-true
 
 
@@ -177,6 +259,7 @@ class H(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "no-such-endpoint: " + p})
             return self._send(200, _mcp_payload(MCP_MODE))
         if p == "/metrics":
+            q = self.path
             t = time.time() % 600.0
             wave = (math.sin(t / 60.0 * 2 * math.pi) + 1) / 2
             _m = {
@@ -214,6 +297,11 @@ class H(BaseHTTPRequestHandler):
                 "time": time.time()}
             if CCACHE_MODE != "absent":
                 _m["conversation_cache"] = _conv_cache(CCACHE_MODE)
+            if FACES == "new":
+                _new_face(_m)
+            if "requests=all" in q and KIT_ROWS:
+                _m["requests"] = _wide_rows(KIT_ROWS)
+                _m["requests_kept"] = KIT_ROWS
             return self._send(200, _m)
         if p == "/v1/models":
             return self._send(200, json.dumps({"object": "list", "data": [
