@@ -1293,76 +1293,69 @@ function spark(arr,max){
   var line="M"+pts.join("L");
   return '<svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L'+pts.join("L")+'L100,32Z"/><path class="line" d="'+line+'"/></svg>';
 }
-function phTiles(){
-  var by={};
-  TILES.forEach(function(m){
-    by[m.key]='<div class="tile ph'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
-      '<div class="val">–<small>'+m.unit+'</small></div><div class="sub">'+tt("载入后点亮","lights up once loaded")+'</div>'+flatSpark()+'</div>';
-  });
-  by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
-  by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
-  by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
-  document.getElementById("mon").innerHTML=bandRows(by).join("");
-}
-var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit")],cancel:["stop",tt("已停止","stopped")],disconnect:["stop",tt("已断开","gone")],error:["err",tt("错误","error")],timeout:["stop",tt("超时","timeout")]};
-var TROWS=10;
-function phRow(){return '<tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>'}
-function renderMonitor(){
-  var bar=document.getElementById("mon-bar");
-  var chip=document.getElementById("mon-chip");
-  var det=document.getElementById("mon-detail");
-  var who=document.getElementById("mon-who");
-  var prog=document.querySelector("#mon-prog i");
-  var strip=document.getElementById("mon-strip");
-  var tb=document.getElementById("mon-tb");
-  var hint=document.getElementById("mon-hint");
-  bar.style.setProperty("--ac",accentFor(selName||""));
-  var wtxt=selName?"· "+selName:"";if(who._v!==wtxt){who._v=wtxt;who.textContent=wtxt}
-  var d=mon.data,ccls="",ctext="",dtxt="";
-  if(!d){
-    ctext=tt("待载入","pending");
-    dtxt=keyEl.value.trim()?tt("拿不到 /metrics——key 不对，或该后端进程未起。","/metrics unavailable — wrong key, or the backend process is down.")
-      :tt("还没填 API key —— 填入后 Monitor 与卡片实时行才会点亮。","no API key yet — set one in the bar above and monitor lights up.");
-    if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
-    if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
-    if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
-    document.getElementById("mon-keycta").style.display=keyEl.value.trim()?"none":"";
-    paintHealth(null,null,0);phTiles();paintQueue();paintCache();paintFacts();setTxt(strip,"");
-    var pr0='<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>';if(tb._h!==pr0){tb._h=pr0;tb.innerHTML=pr0}
-    setTxt(hint,tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
-    return;
-  }
-  document.getElementById("mon-keycta").style.display="none";
-  var eng=d.engine||{},lv=d.live||{},hw=d.hardware||{},st=d.hardware_static||{},
-      h=d.history||{},t=d.totals||{};
-  var requests=d.requests||[],last=requests[0]||null;
-  var loaded=modelsList.some(function(b){return b.model===selName&&b.loaded});
+/* ---------------- monitor board panels (issue #26, T1) ----------------
+   The board face is a set of pure panels: the payload goes in, the markup
+   comes out. No panel fetches, no panel starts a timer, no panel touches the
+   DOM — renderMonitor only places what a panel returns, the way the engine
+   queue card (queuePanel) and the conversation-cache card (cachePanel) already
+   did. tests/panel_harness.py drives every panel on the same seam, and the
+   console suite holds the whole board to a golden face
+   (tests/fixtures/monitor_face_golden.json) so a refactor can be proven not to
+   move a number, a dash or a word.
+   ADR-0002: every figure is an engine field or arithmetic over the SAME poll
+   (Run average, Context segments); a field the engine never reported stays a
+   dash with its reason — never a fallback zero. */
+function monState(d,loaded){
+  var lv=(d&&d.live)||{};
   var state=lv.state||"unloaded";
-  var STATE={idle:tt("待机","standby"),reading:tt("读提示词","prompt decode"),generating:tt("生成中","generating"),queued:tt("排队中","queued"),unloaded:tt("已卸载","offloaded"),error:tt("异常","stale")};
   if(!loaded)state="unloaded";
-  ctext=STATE[state]||state;
-  prog.style.width="0";
-  if(state==="generating"){
-    ccls="gen";
-    dtxt=num(lv.generated)+" tok · "+fnum(lv.tok_s,1)+" tok/s"+(lv.phase?" · "+lv.phase:"");
-    if(lv.max_tokens)prog.style.width=Math.min(100,(100*(lv.generated||0))/lv.max_tokens)+"%";
-  }else if(state==="reading"){
-    ccls="reading";
-    if(lv.prompt_total){dtxt=num(lv.prompt_read)+" / "+num(lv.prompt_total)+" tok · "+Math.round(100*(lv.prompt_read||0)/lv.prompt_total)+"%";
-      prog.style.width=Math.min(100,100*(lv.prompt_read||0)/lv.prompt_total)+"%";}
-    else dtxt=num(lv.prompt_tokens)+" tok";
-  }else if(state==="queued"){
-    ccls="reading";
-    dtxt=(lv.queued||0)+tt(" 个请求排队 · 先让上一个说完"," queued · let the previous one finish");
-  }else if(state==="idle"){
-    ccls="idle";
-    dtxt=last?(tt("上次: ","last: ")+num(last.output_tokens)+" tok · "+fnum(last.decode_tok_s,1)+" tok/s"):tt("等待请求","idle");
-  }else{
-    dtxt=tt("引擎未驻留——下方硬件读数仍是实时的（画布出图也在同一块卡上）","engine not resident — the hardware readings below stay live (canvas output shares the same GPU)");
-  }
-  if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
-  if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
-  if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
+  return state;
+}
+function stateLabel(state){
+  var S={idle:tt("待机","standby"),reading:tt("读提示词","prompt decode"),generating:tt("生成中","generating"),queued:tt("排队中","queued"),unloaded:tt("已卸载","offloaded"),error:tt("异常","stale")};
+  return S[state]||state;
+}
+function ramPct(d){
+  var hw=(d&&d.hardware)||{};
+  return (hw.ram_total&&hw.ram_used!=null)?Math.min(100,100*hw.ram_used/hw.ram_total):0;
+}
+/* Context tile — the window the engine reports, filled with the tokens it
+   counts (live tokens while it works, the last request when it rests). */
+function ctxTile(d,loaded){
+  var eng=(d&&d.engine)||{},lv=(d&&d.live)||{};
+  var requests=(d&&d.requests)||[],last=requests[0]||null;
+  var state=monState(d,loaded);
+  var ctx=eng.max_context||0,usedNow=0;
+  if(state==="reading"||state==="generating")usedNow=(lv.prompt_tokens||0)+(lv.generated||0);
+  else if(last)usedNow=(last.prompt_tokens||0)+(last.output_tokens||0);
+  var frac=ctx?Math.min(1,usedNow/ctx):0;
+  return '<div class="tile"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">'+Math.round(frac*100)+
+    '<small>%</small></div><div class="sub">'+(ctx?(kfmt(usedNow)+" / "+Math.round(ctx/1024)+"K tok"):"–")+'</div>'+
+    '<div class="pbar'+(ctx?"":" none")+'"><i style="width:'+(frac*100).toFixed(1)+'%"></i></div></div>';
+}
+function cacheTile(d){
+  var eng=(d&&d.engine)||{},hw=(d&&d.hardware)||{};
+  var cacheBytes=(eng.expert_cache_mib||0)*1048576;
+  var cacheFrac=(hw.gpu_mem_total&&cacheBytes)?Math.min(1,cacheBytes/hw.gpu_mem_total):0;
+  return '<div class="tile alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">'+
+    (eng.expert_slots!=null?num(eng.expert_slots):"–")+'<small>'+tt("槽","slots")+'</small></div><div class="sub">'+
+    (cacheBytes?(gbf(cacheBytes,1)+" GB · "+Math.round(cacheFrac*100)+tt("% 显存","% VRAM")):"–")+'</div>'+
+    '<div class="pbar warm'+(cacheBytes?"":" none")+'"><i style="width:'+(cacheFrac*100).toFixed(1)+'%"></i></div></div>';
+}
+function ramTile(d){
+  var hw=(d&&d.hardware)||{};
+  var rp=ramPct(d);
+  return '<div class="tile"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">'+
+    (hw.ram_used!=null?gbf(hw.ram_used,1):"–")+'<small>GB</small></div><div class="sub">'+
+    (hw.ram_total?(tt("共 ","total ")+gbf(hw.ram_total,0)+tt(" GB · 水位 "," GB · floor ")+Math.round(rp)+"%"):"–")+'</div>'+
+    '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
+}
+/* the tile grid: nine measured tiles + the two band-bar tiles, band rows out */
+function monTiles(d,loaded){
+  var eng=(d&&d.engine)||{},lv=(d&&d.live)||{},hw=(d&&d.hardware)||{},st=(d&&d.hardware_static)||{},
+      h=(d&&d.history)||{},t=(d&&d.totals)||{};
+  var requests=(d&&d.requests)||[],last=requests[0]||null;
+  var state=monState(d,loaded);
   var decodeAvg=(t.decode_ms&&t.output_tokens)?t.output_tokens/(t.decode_ms/1000):null;
   var readTok=(t.prompt_tokens||0)-(t.reused||0);
   var avgPrefill=(t.prompt_ms>0&&readTok>0)?readTok/(t.prompt_ms/1000):null;
@@ -1394,45 +1387,50 @@ function renderMonitor(){
       sub2=hw.disk_write_mb==null?(st.psutil?"":tt("需 psutil","psutil needed")):(tt("写 ","write ")+fnum(hw.disk_write_mb,1)+" MB/s")}
     by[m.key]=std(m,val,m.unit,sub2,amax);
   });
-  var ctx=eng.max_context||0,usedNow=0;
-  if(state==="reading"||state==="generating")usedNow=(lv.prompt_tokens||0)+(lv.generated||0);
-  else if(last)usedNow=(last.prompt_tokens||0)+(last.output_tokens||0);
-  var frac=ctx?Math.min(1,usedNow/ctx):0;
-  by.ctx='<div class="tile"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">'+Math.round(frac*100)+
-    '<small>%</small></div><div class="sub">'+(ctx?(kfmt(usedNow)+" / "+Math.round(ctx/1024)+"K tok"):"–")+'</div>'+
-    '<div class="pbar'+(ctx?"":" none")+'"><i style="width:'+(frac*100).toFixed(1)+'%"></i></div></div>';
-  var cacheBytes=(eng.expert_cache_mib||0)*1048576;
-  var cacheFrac=(hw.gpu_mem_total&&cacheBytes)?Math.min(1,cacheBytes/hw.gpu_mem_total):0;
-  by.cache='<div class="tile alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">'+
-    (eng.expert_slots!=null?num(eng.expert_slots):"–")+'<small>'+tt("槽","slots")+'</small></div><div class="sub">'+
-    (cacheBytes?(gbf(cacheBytes,1)+" GB · "+Math.round(cacheFrac*100)+tt("% 显存","% VRAM")):"–")+'</div>'+
-    '<div class="pbar warm'+(cacheBytes?"":" none")+'"><i style="width:'+(cacheFrac*100).toFixed(1)+'%"></i></div></div>';
-  var rp=(hw.ram_total&&hw.ram_used!=null)?Math.min(100,100*hw.ram_used/hw.ram_total):0;
-  by.ram='<div class="tile"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">'+
-    (hw.ram_used!=null?gbf(hw.ram_used,1):"–")+'<small>GB</small></div><div class="sub">'+
-    (hw.ram_total?(tt("共 ","total ")+gbf(hw.ram_total,0)+tt(" GB · 水位 "," GB · floor ")+Math.round(rp)+"%"):"–")+'</div>'+
-    '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
-  var tiles=bandRows(by);
-  var mt=document.getElementById("mon"),mh=tiles.join("");
-  if(mt._h!==mh){mt._h=mh;mt.innerHTML=mh}
-  
-  if(t.requests){
-    var pS=t.prompt_ms>0&&readTok>0?(" @ "+fnum(readTok/(t.prompt_ms/1000),0)+" tok/s"):"";
-    var oS=t.decode_ms>0&&t.output_tokens>0?(" @ "+fnum(t.output_tokens/(t.decode_ms/1000),1)+" tok/s"):"";
-    var since=t.since?new Date(t.since*1000):null;
-    var _hm=since?("0"+since.getHours()).slice(-2)+":"+("0"+since.getMinutes()).slice(-2):"";
-    var stime=!since||since.getFullYear()<=2020?tt("启动","booted"):LANG==="zh"?
-      ((since.getMonth()+1)+"\u6708"+since.getDate()+"\u65e5 "+_hm):
-      (since.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+_hm);
-    var sh=tt("自 ","since ")+stime+tt(" 起：<b>"," · <b>")+num(t.requests)+tt("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>")+num(readTok)+"</b> tok"+pS+
-      tt("（复用 <b>"," (cached <b>")+num(t.reused)+tt("</b>） · 生成 <b>","</b>) · generated <b>")+num(t.output_tokens)+"</b> tok"+oS;
-    if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}
-  }else setTxt(strip,tt("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"));
+  by.ctx=ctxTile(d,loaded);
+  by.cache=cacheTile(d);
+  by.ram=ramTile(d);
+  return bandRows(by).join("");
+}
+/* the pre-load face: same bands, same tiles, every figure a quiet dash */
+function monTilesPh(){
+  var by={};
+  TILES.forEach(function(m){
+    by[m.key]='<div class="tile ph'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
+      '<div class="val">–<small>'+m.unit+'</small></div><div class="sub">'+tt("载入后点亮","lights up once loaded")+'</div>'+flatSpark()+'</div>';
+  });
+  by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
+  by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
+  by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
+  return bandRows(by).join("");
+}
+function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}
+/* the totals line under #mon: one sentence over the engine's own totals window
+   (Run window) — the reused share stays the engine's own fields subtracted. */
+function monTotals(d){
+  var t=(d&&d.totals)||{};
+  if(!t.requests)return tt("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start");
+  var readTok=(t.prompt_tokens||0)-(t.reused||0);
+  var pS=t.prompt_ms>0&&readTok>0?(" @ "+fnum(readTok/(t.prompt_ms/1000),0)+" tok/s"):"";
+  var oS=t.decode_ms>0&&t.output_tokens>0?(" @ "+fnum(t.output_tokens/(t.decode_ms/1000),1)+" tok/s"):"";
+  var since=t.since?new Date(t.since*1000):null;
+  var _hm=since?("0"+since.getHours()).slice(-2)+":"+("0"+since.getMinutes()).slice(-2):"";
+  var stime=!since||since.getFullYear()<=2020?tt("启动","booted"):LANG==="zh"?
+    ((since.getMonth()+1)+"\u6708"+since.getDate()+"\u65e5 "+_hm):
+    (since.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+_hm);
+  var sh=tt("自 ","since ")+stime+tt(" 起：<b>"," · <b>")+num(t.requests)+tt("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>")+num(readTok)+"</b> tok"+pS+
+    tt("（复用 <b>"," (cached <b>")+num(t.reused)+tt("</b>） · 生成 <b>","</b>) · generated <b>")+num(t.output_tokens)+"</b> tok"+oS;
+  return sh;
+}
+/* the request table: the newest rows of the engine's Run window, verbatim.
+   limit = the rows the table shows (TROWS); "show all" arrives with #28. */
+function monRows(d,limit){
+  var requests=(d&&d.requests)||[];
   var rows=[];
   if(!requests.length){
     rows.push('<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>');
   }
-  for(var ri=0;requests.length&&ri<TROWS;ri++){
+  for(var ri=0;requests.length&&ri<limit;ri++){
     var r=requests[ri];
     if(!r){rows.push(phRow());continue}
     var f=FIN[r.finish]||["",r.finish||"–"];
@@ -1444,9 +1442,80 @@ function renderMonitor(){
       '<td>'+num(r.prompt_tokens)+'</td><td>'+num(r.reused)+'</td><td>'+num(r.output_tokens)+'</td>'+
       '<td>'+fnum(pr,0)+'</td><td>'+fnum(r.decode_tok_s,1)+'</td><td>'+hit+'</td><td>'+fnum(r.duration_s,1)+"s</td></tr>");
   }
-  var rh=rows.join("");if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
-  setTxt(hint,(d.requests_kept>TROWS)?(tt("留存 ","kept ")+d.requests_kept+tt(" 条 · 表内显示最近 "," rows · table shows the latest ")+TROWS+tt(" 条"," rows")):(requests.length?"":tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start")));
-  paintHealth(d,hw,rp);
+  return rows.join("");
+}
+/* the note under the table: the engine states how many rows it keeps; the
+   table says how many it shows. */
+function monRowsHint(d,limit){
+  var requests=(d&&d.requests)||[];
+  return (d.requests_kept>limit)?(tt("留存 ","kept ")+d.requests_kept+tt(" 条 · 表内显示最近 "," rows · table shows the latest ")+limit+tt(" 条"," rows")):(requests.length?"":tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
+}
+var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit")],cancel:["stop",tt("已停止","stopped")],disconnect:["stop",tt("已断开","gone")],error:["err",tt("错误","error")],timeout:["stop",tt("超时","timeout")]};
+var TROWS=10;
+function phRow(){return '<tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>'}
+function renderMonitor(){
+  var bar=document.getElementById("mon-bar");
+  var chip=document.getElementById("mon-chip");
+  var det=document.getElementById("mon-detail");
+  var who=document.getElementById("mon-who");
+  var prog=document.querySelector("#mon-prog i");
+  var strip=document.getElementById("mon-strip");
+  var tb=document.getElementById("mon-tb");
+  var hint=document.getElementById("mon-hint");
+  bar.style.setProperty("--ac",accentFor(selName||""));
+  var wtxt=selName?"· "+selName:"";if(who._v!==wtxt){who._v=wtxt;who.textContent=wtxt}
+  var d=mon.data,ccls="",ctext="",dtxt="";
+  if(!d){
+    ctext=tt("待载入","pending");
+    dtxt=keyEl.value.trim()?tt("拿不到 /metrics——key 不对，或该后端进程未起。","/metrics unavailable — wrong key, or the backend process is down.")
+      :tt("还没填 API key —— 填入后 Monitor 与卡片实时行才会点亮。","no API key yet — set one in the bar above and monitor lights up.");
+    if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
+    if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
+    if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
+    document.getElementById("mon-keycta").style.display=keyEl.value.trim()?"none":"";
+    paintHealth(null,null,0);phTiles();paintQueue();paintCache();paintFacts();setTxt(strip,"");
+    var pr0='<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>';if(tb._h!==pr0){tb._h=pr0;tb.innerHTML=pr0}
+    setTxt(hint,tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
+    return;
+  }
+  document.getElementById("mon-keycta").style.display="none";
+  var lv=d.live||{},hw=d.hardware||{};
+  var requests=d.requests||[],last=requests[0]||null;
+  var loaded=modelsList.some(function(b){return b.model===selName&&b.loaded});
+  var state=monState(d,loaded);
+  ctext=stateLabel(state);
+  prog.style.width="0";
+  if(state==="generating"){
+    ccls="gen";
+    dtxt=num(lv.generated)+" tok · "+fnum(lv.tok_s,1)+" tok/s"+(lv.phase?" · "+lv.phase:"");
+    if(lv.max_tokens)prog.style.width=Math.min(100,(100*(lv.generated||0))/lv.max_tokens)+"%";
+  }else if(state==="reading"){
+    ccls="reading";
+    if(lv.prompt_total){dtxt=num(lv.prompt_read)+" / "+num(lv.prompt_total)+" tok · "+Math.round(100*(lv.prompt_read||0)/lv.prompt_total)+"%";
+      prog.style.width=Math.min(100,100*(lv.prompt_read||0)/lv.prompt_total)+"%";}
+    else dtxt=num(lv.prompt_tokens)+" tok";
+  }else if(state==="queued"){
+    ccls="reading";
+    dtxt=(lv.queued||0)+tt(" 个请求排队 · 先让上一个说完"," queued · let the previous one finish");
+  }else if(state==="idle"){
+    ccls="idle";
+    dtxt=last?(tt("上次: ","last: ")+num(last.output_tokens)+" tok · "+fnum(last.decode_tok_s,1)+" tok/s"):tt("等待请求","idle");
+  }else{
+    dtxt=tt("引擎未驻留——下方硬件读数仍是实时的（画布出图也在同一块卡上）","engine not resident — the hardware readings below stay live (canvas output shares the same GPU)");
+  }
+  if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
+  if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
+  if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
+  var mh=monTiles(d,loaded);
+  var mt=document.getElementById("mon");
+  if(mt._h!==mh){mt._h=mh;mt.innerHTML=mh}
+  
+  var sh=monTotals(d);
+  if(d.totals&&d.totals.requests){if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}}
+  else setTxt(strip,sh);
+  var rh=monRows(d,TROWS);if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
+  setTxt(hint,monRowsHint(d,TROWS));
+  paintHealth(d,hw,ramPct(d));
   paintQueue();
   paintCache();
   paintFacts();

@@ -682,40 +682,20 @@ ok(".acts{flex-wrap:wrap" in _blk,
 # upstream setup.py keeps finished 32 MB pieces in <name>.part.chunks and
 # prints "<have> / <total> GB (<pct>%)" counted from the WHOLE file. The
 # console's parseProg must take those resumed lines as-is: no reset to 0.
-def _fn_src(text, name):
-    i = text.find("function " + name)
-    if i < 0:
-        return ""
-    depth, j = 0, i
-    while j < len(text):
-        if text[j] == "{":
-            depth += 1
-        elif text[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[i:j + 1]
-        j += 1
-    return ""
+import panel_harness as _ph          # the one panel seam: tests/panel_harness.py
+_fn_src = _ph.fn_src              # body greps still read the real source
 
+# T32a (issue #17 review, re-pinned on the shared harness): a resumed download
+# must not reset the progress bar - upstream keeps finished 32 MB pieces and
+# prints the count from the whole file, so those lines stand where they are.
 _pp = _fn_src(js, "parseProg")
 ok(bool(_pp), "T32a1 parseProg is extractable for a real run")
 if _pp:
-    import subprocess as _spp
-    import tempfile as _tfpp
-    _script = _pp + r"""
-var a = parseProg(["  m.gguf: 21.00 / 32.60 GB (64%)"]);
-var b = parseProg(["  m.gguf: 21.00 / 32.60 GB (64%)",
-                   "  m.gguf: 24.00 / 32.60 GB (74%)"]);
-var ok = a && b && +b.cur > +a.cur && b.tot === a.tot && b.pct === 74;
-console.log(ok ? "RESUME-MONOTONIC" : "BAD " + JSON.stringify([a, b]));
-"""
-    _tf = os.path.join(tempfile.gettempdir(), "t32pp.js")
-    with open(_tf, "w", encoding="utf-8") as _f:
-        _f.write(_script)
-    _r = _spp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-    os.remove(_tf)
-    ok("RESUME-MONOTONIC" in _r.stdout,
-       "T32a parseProg reads resumed-download lines as standing where they are, not 0%")
+    _a, _e1 = _ph.expr(js, "parseProg([\"  m.gguf: 21.00 / 32.60 GB (64%)\"])")
+    _b, _e2 = _ph.expr(js, "parseProg([\"  m.gguf: 21.00 / 32.60 GB (64%)\"," + "\"  m.gguf: 24.00 / 32.60 GB (74%)\"])")
+    ok(_a and _b and float(_b["cur"]) > float(_a["cur"])
+           and _b["tot"] == _a["tot"] and _b["pct"] == 74,
+           "T32a parseProg reads resumed-download lines as standing where they are, not 0%")
 
 # ---- Q series (issue #18, T3): the engine queue panel in Monitor ------------
 # Q1 the frontend-synthesized "queued" badge is RETIRED — ADR-0001's one
@@ -783,27 +763,13 @@ ok(bool(_svh) and "_heat1=0" in _svh.group(1),
 _qp = _fn_src(js, "queuePanel")
 ok(bool(_qp), "Q4a queuePanel is extractable for a real run")
 if _qp:
-    import subprocess as _sqp
-    import tempfile as _tqp
-    _SHIM_ZH = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function num(v){if(v==null)return "\u2013";var s=""+Math.round(v);
-  return s.replace(/([0-9])(?=([0-9]{3})+$)/g,"$1,")}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _qcase(args, lang="zh"):
-        """Run queuePanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "qcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_ZH.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _qp + "\nconsole.log(JSON.stringify(queuePanel(%s)));" % args)
-        _r = _sqp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "queuePanel node run failed: " + _r.stderr[:200])
+        """queuePanel(args...) over the shared harness (page tables + helpers)."""
+        out, err = _ph.expr(js, "queuePanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "queuePanel node run failed: " + err[:200])
             return ""
-        return _json.loads(_r.stdout)
+        return out
     # engine truth drives the numbers: live.queued from /metrics, verbatim
     _h1 = _qcase('{"state":"idle","queued":3},null,null,null,true')
     ok("排队" in _h1 and ">3<" in _h1, "Q4b queued count renders from engine live.queued")
@@ -929,30 +895,14 @@ ok(not _cdead, "C2c dead cc.* table copies removed (%d left over)" % len(_cdead)
 _cp = _fn_src(js, "cachePanel")
 ok(bool(_cp), "C3a cachePanel is extractable for a real run")
 if _cp:
-    import subprocess as _sc_c
-    import tempfile as _tc_c
     import stub_common as _stub_c
-    _HELP_C = "\n".join(filter(None, (_fn_src(js, _f) for _f in
-                       ("num", "kfmt", "tstr", "mib", "mibFromMiB", "relm"))))
-    _SHIM_C = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _ccase(args, lang="zh"):
-        """Run cachePanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "ccase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_C.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _HELP_C + "\n" + _cp
-                     + "\nconsole.log(JSON.stringify(cachePanel(%s)));" % args)
-        _r = _sc_c.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "cachePanel node run failed: " + _r.stderr[:300])
+        """cachePanel(args...) over the shared harness."""
+        out, err = _ph.expr(js, "cachePanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "cachePanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # happy face: the FULL stub conversation_cache object renders every group
     _cc_on = _json.dumps(_stub_c._conv_cache("on"))
     _hc1 = _ccase(_cc_on + ",true")
@@ -1083,25 +1033,14 @@ ok(not _mdead, "M2c dead mcp.* table copies removed (%d left over)" % len(_mdead
 _mp = _fn_src(js, "mcpPanel")
 ok(bool(_mp), "M3a mcpPanel is extractable for a real run")
 if _mp:
-    import subprocess as _smp
-    import tempfile as _tsp
     import stub_common as _stub_m
-    _SHIM_M = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-""" + _fn_src(js, "dgEsc") + "\n"
     def _mcase(args, lang="zh"):
-        """Run mcpPanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "mcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_M.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _mp + "\nconsole.log(JSON.stringify(mcpPanel(%s)));" % args)
-        _r = _smp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "mcpPanel node run failed: " + _r.stderr[:300])
+        """mcpPanel(args...) over the shared harness (the real dgEsc, too)."""
+        out, err = _ph.expr(js, "mcpPanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "mcpPanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # the happy face: one row per server, every value verbatim off the stub
     _full = _json.dumps(_stub_m._mcp_payload("full"))
     _hm1 = _mcase(_full + ",0")
@@ -1228,29 +1167,14 @@ ok(not _fdead, "F2c dead fact.*/facts.* table copies removed (%d left over)" % l
 _fp = _fn_src(js, "factsPanel")
 ok(bool(_fp), "F3a factsPanel is extractable for a real run")
 if _fp:
-    import subprocess as _sc_f
-    import tempfile as _tc_f
     import stub_common as _stub_f
-    _HELP_F = "\n".join(filter(None, (_fn_src(js, _f) for _f in ("num", "mibFromMiB"))))
-    _SHIM_F = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _fcase(eng, lang="zh"):
-        """Run factsPanel(eng) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "fcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_F.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _HELP_F + "\n" + _fp
-                     + "\nconsole.log(JSON.stringify(factsPanel(%s)));" % _json.dumps(eng))
-        _r = _sc_f.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "factsPanel node run failed: " + _r.stderr[:300])
+        """factsPanel(eng) over the shared harness."""
+        out, err = _ph.panel(js, "factsPanel", [eng], lang=lang)
+        if out is None:
+            ok(False, "factsPanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # the full stub face: eight chips in §4 order, values verbatim
     _fe = dict(_stub_f._facts_engine(), kv="k8v4", spec=4, max_context=524288)
     _hf = _fcase(_fe)
@@ -1412,30 +1336,14 @@ ok(0 <= html.find('id="experts-sec"') and html.find('id="experts-sec"') > html.f
 _hg = _fn_src(js, "heatGate")
 ok(bool(_hg), "H4a heatGate is extractable for a real run")
 if _hg:
-    import subprocess as _sc_h
     import json as _js_h
-    _SHIM_H = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _hcase(fnexpr, lang="zh", extra=""):
-        _tf = os.path.join(tempfile.gettempdir(), "hcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_H.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + extra + "\n" + _hg + "\n"
-                     + (_fn_src(js, "tstr") or "") + "\n"
-                     + (_fn_src(js, "heatPos") or "") + "\n"
-                     + (_fn_src(js, "heatAlpha") or "") + "\n"
-                     + (_fn_src(js, "num") or "") + "\n"
-                     + (_fn_src(js, "heatCard") or "") + "\n"
-                     + "console.log(JSON.stringify(%s));" % fnexpr)
-        _r = _sc_h.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "heat node run failed: " + _r.stderr[:300])
+        """heat expressions over the shared harness."""
+        out, err = _ph.expr(js, (extra + fnexpr) if extra else fnexpr, lang)
+        if out is None:
+            ok(False, "heat node run failed: " + err[:300])
             return None
-        return _js_h.loads(_r.stdout)
+        return out
     ok(_hcase("heatGate(404,null)") == 0, "H4b 404 face: hidden (never dead UI)")
     ok(_hcase("heatGate(200,{configured:false,ranks:0,rank:[]})") == 0,
        "H4c 200 configured:false face: hidden exactly like the 404 (T70e twin)")
@@ -1543,5 +1451,215 @@ ok('applyTheme(root.dataset.theme==="dark"?"light":"dark")' in js
    and re.search(r'getElementById\("theme"\)\.onclick=function\(\)\{[^}]*heatRepaint', js)
    and re.search(r'function applyLang\(\)\{.*heatRepaint\(\);', js, re.S),
    "H8d repaint is hooked next to the theme click and applyLang (design §5)")
+
+
+# ---- P: monitor board panels (issue #26, T1) ------------------------------
+# The board face becomes pure panels - payload in, HTML out - the same shape
+# the queue/cache/MCP/facts panels already had, and one harness for all of them
+# (tests/panel_harness.py). What is pinned:
+#   P0  the harness runs the whole board over engine-shaped faces and starts
+#       no timer while doing it;
+#   P1  equivalence: the board writes byte-identical markup to the capture taken
+#       from the PRE-refactor app.js (tests/fixtures/monitor_face_golden.json,
+#       regenerate with tests/capture_monitor_face.py) - that is the proof the
+#       page output did not change, not a pair of eyes;
+#   P2  every board face is a top-level function the seam can extract and run;
+#   P3  discipline: a panel body holds no fetch, no timer, no DOM, and reads its
+#       payload argument - while the page loops stay exactly eight;
+#   P4  each panel, run on its own, produces exactly what the pre-refactor board
+#       wrote into that element, plus the figures/dashes an operator reads;
+#   P5  single source: every board screen pair rides a tt() literal inside a panel.
+import json as _pj
+import panel_harness as _ph
+import monitor_faces as _faces
+
+_gold_path = os.path.join(ROOT, "tests", "fixtures", "monitor_face_golden.json")
+ok(os.path.isfile(_gold_path), "P0a the board has a golden face to be held to")
+_gold = (_pj.loads(open(_gold_path, encoding="utf-8").read())
+         if os.path.isfile(_gold_path) else {})
+
+
+def _pdiff(got, want):
+    """The first byte-level disagreement, named by element id - never a wall of diff."""
+    for _k in sorted(set(want) | set(got or {})):
+        if (got or {}).get(_k) != want.get(_k):
+            _g = (got or {}).get(_k, "<element not written>")
+            _w = want.get(_k, "<element not written>")
+            _i = next((n for n in range(min(len(_g), len(_w))) if _g[n] != _w[n]),
+                      min(len(_g), len(_w)))
+            return ("\n    %s @%d\n      was: %s\n      now: %s"
+                    % (_k, _i, _w[max(0, _i - 50):_i + 50], _g[max(0, _i - 50):_i + 50]))
+    return ""
+
+_runs = {}
+for _fid in sorted(_faces.FACES):
+    for _lang in ("zh", "en"):
+        _key = _fid + "|" + _lang
+        _blob, _err = _ph.board_face(js, _faces.FACES[_fid], _lang)
+        ok(_blob is not None, "P0b the board renders under the shim: " + _key
+           + ("" if _blob else " :: " + _err[:200]))
+        if _blob:
+            _runs[_key] = _blob
+            ok(_blob["timers"] == [],
+               "P0c load+render started no timer: " + _key)
+
+# the compared ids are the board's face; the "updated Ns ago" chips speak the
+# wall clock and stay out of the comparison (monitor_faces.COMPARED says which)
+for _key in sorted(_gold):
+    _w = (_runs.get(_key) or {}).get("writes") or {}
+    _miss = [k for k in _faces.COMPARED if k not in _w]
+    ok(not _miss, "P1 face " + _key + " still writes every board element"
+       + (" :: missing " + ",".join(_miss) if _miss else ""))
+    _d = _pdiff({k: _w[k] for k in _faces.COMPARED if k in _w}, _gold[_key])
+    ok(_key in _runs and _d == "",
+       "P1 board face " + _key + " is byte-ident to the pre-refactor capture" + _d)
+
+_PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "cacheTile", "ramTile",
+           "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint")
+_pb = {}
+for _pn in _PANELS:
+    _pb[_pn] = _ph.fn_src(js, _pn)
+    ok(bool(_pb[_pn]), "P2 " + _pn + " is a top-level panel the seam can drive")
+
+for _pn in sorted(_pb):
+    _b = _pb[_pn]
+    if not _b:
+        continue
+    ok("fetch" not in _b, "P3 " + _pn + " asks for nothing: no fetch in the body")
+    ok("setInterval" not in _b and "setTimeout" not in _b,
+       "P3 " + _pn + " starts no timer of its own")
+    ok("document." not in _b and "getElementById" not in _b,
+       "P3 " + _pn + " touches no DOM - it returns markup, the board places it")
+    ok("mon.data" not in _b,
+       "P3 " + _pn + " reads its payload argument, not the poll global")
+ok(js.count("setInterval") == 8,
+   "P3a panelising the board added no loop: the eight setInterval stay eight")
+# P4 a panel run on its own must produce exactly what the board wrote there
+# before the extraction (golden = the pre-refactor capture), and it must carry
+# the figures an operator reads: engine numbers verbatim, and a dash with the
+# engine's own reason when a field is absent (ADR-0002 - never a synthesis).
+def _pn_eq(name, args, face, eid, lang="zh"):
+    """panel(args...) output == the pre-refactor markup for element eid."""
+    got, err = _ph.panel(js, name, args, lang=lang)
+    want = _gold.get(face + "|" + lang, {}).get(eid)
+    if want is None:
+        ok(False, "P4 no golden markup for " + face + "/" + lang + " #" + eid)
+        return ""
+    if got is None:
+        ok(False, "P4 " + name + " run failed :: " + err[:200])
+        return ""
+    ok(got == want, "P4 " + name + " alone == pre-refactor #" + eid
+       + " (" + face + "/" + lang + ")")
+    return got
+
+_hbusy = _faces.FACES["busy"]["payload"]
+_hsparse = _faces.FACES["sparse"]["payload"]
+_hoff = _faces.FACES["off"]["payload"]
+_mt = _pn_eq("monTiles", [_hbusy, True], "busy", "mon")
+if _mt:
+    ok(">41.7<" in _mt and "上下文填充" in _mt and "6.9K / 256K tok" in _mt,
+       "P4b live tok_s + the engine window arithmetic ride the tiles unchanged")
+    ok(">7,711<" in _mt and "Gen4 x16" in _mt and ">9.8<" in _mt,
+       "P4c slots, the trained PCIe link and the transfer rate stay verbatim")
+    ok("SomeGPU 24G" in _mt and 'viewBox="0 0 100 32"' in _mt
+       and "pbar warm" in _mt and "pbar ram" in _mt,
+       "P4d the gpu name escapes, the sparklines and both band bars survive")
+_pn_eq("monTiles", [_hsparse, True], "sparse", "mon")
+_pn_eq("monTiles", [_hoff, False], "off", "mon")
+_mt2 = _ph.panel(js, "monTiles", [_hsparse, True])[0] or ""
+ok("需 psutil" in _mt2 and "\u2013" in _mt2 and "262144" not in _mt2,
+   "P4e an absent field stays a dash with the engine's reason - no window, no zero")
+_mtph = _pn_eq("monTilesPh", [], "nometrics", "mon")
+ok("载入后点亮" in _mtph and 'viewBox="0 0 100 32"' in _mtph,
+   "P4f the no-metrics face is a panel too: placeholder tiles, same band rows")
+_rows = _pn_eq("monRows", [_hbusy, 10], "busy", "mon-tb")
+ok(_rows.count("<tr>") == 3 and "91.2%" in _rows and "+8.4% PCIe" in _rows,
+   "P4g the retained rows and the hit-rate face render as before")
+ok("16:00" in _rows and 'class="fin len"' in _rows and 'class="fin stop"' in _rows,
+   "P4h row times ride tstr() over the engine epoch; finish codes keep their words")
+_pn_eq("monRows", [_hsparse, 10], "sparse", "mon-tb")
+_pn_eq("monRows", [_hbusy, 10], "busy", "mon-tb", lang="en")
+_hint = _pn_eq("monRowsHint", [_hbusy, 10], "busy", "mon-hint")
+ok("留存 44 条" in _hint and "最近 10" in _hint,
+   "P4i the run-window note states the count the engine itself keeps")
+_pn_eq("monRowsHint", [_hsparse, 10], "sparse", "mon-hint")
+_tot = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip")
+ok("11月24日 10:26" in _tot and "<b>12</b> 次请求" in _tot and "<b>19,000</b>" in _tot,
+   "P4j the totals line names the window it speaks for, engine numbers only")
+_tot0 = _pn_eq("monTotals", [_hsparse], "sparse", "mon-strip")
+ok("本次会话尚无请求" in _tot0,
+   "P4k an all-zero totals window says so plainly, inventing no averages")
+_toten = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip", lang="en")
+ok("Nov 24 10:26" in _toten and "(cached <b>22,000</b>)" in _toten,
+   "P4l the EN totals mirror: same numbers, same pinned clock")
+_ctx = _ph.panel(js, "ctxTile", [_hbusy, True])[0] or ""
+_ctxr = _ph.panel(js, "ctxTile", [_hoff, True])[0] or ""
+ok(_ctx and _ctx in _mt and "6.9K / 256K tok" in _ctx,
+   "P4m ctxTile returns the very tile the board places in the speed band")
+ok("24.6K / 128K tok" in _ctxr and _ctxr not in _mt,
+   "P4n the reading face computes its own fill - nothing carries over")
+_cc = _ph.panel(js, "cacheTile", [_hbusy])[0] or ""
+_ram = _ph.panel(js, "ramTile", [_hbusy])[0] or ""
+ok(_cc in _mt and _ram in _mt,
+   "P4o the expert-cache and RAM tiles compose the band grid unchanged")
+_st = _ph.panel(js, "monState", [_hbusy, True])[0]
+_st2 = _ph.panel(js, "monState", [_hoff, False])[0]
+ok(_st == "generating" and _st2 == "unloaded",
+   "P4p state follows live.state; an off-post backend forces unloaded")
+_rp = _ph.panel(js, "ramPct", [_hbusy])[0]
+ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
+   "P4q the RAM level figure is the engine's own ratio, not a second reading")
+
+# P5 single source: the board's copy lives as tt() pairs inside the panels -
+# the rule the Q/C/M/F series already hold, now for the board itself.
+_psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
+         + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN"))
+_pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
+          ("GPU 负载", "GPU load"), ("显存占用", "VRAM use"), ("GPU 温度", "GPU temp"),
+          ("GPU 功耗", "GPU power"), ("PCIe→显存", "PCIe→VRAM"),
+          ("磁盘读取", "disk read"), ("上下文填充", "ctx fill"),
+          ("最近请求占窗口比", "recent req / window"), ("显存专家缓存", "expert cache"),
+          ("槽", "slots"), ("热专家占显存比", "hot experts / VRAM"),
+          ("系统内存", "system RAM"), ("载入后点亮", "lights up once loaded"),
+          ("利用率", "util"), ("负载", "load"), ("需 psutil", "psutil needed"),
+          ("共 ", "total "), ("上限 ", "cap "), ("阈值 90°C", "thresh 90°C"),
+          (" 核 · ", " cores · "), (" 线程"," threads"), ("写 ", "write "),
+          ("% 显存", "% VRAM"), (" GB · 水位 ", " GB · floor "),
+          ("待机", "standby"), ("读提示词", "prompt decode"), ("生成中", "generating"),
+          ("排队中", "queued"), ("已卸载", "offloaded"), ("异常", "stale"),
+          ("decode · 运行均值", "decode · run mean"), ("上次请求", "last req"),
+          ("等待首次", "awaiting first"), ("prefill · 运行均值", "prefill · run mean"),
+          ("当前 decode", "current decode"), ("当前 prefill", "current prefill"),
+          ("自 ", "since "), (" 起：<b>", " · <b>"),
+          ("</b> 次请求 · 读取 prompt <b>", "</b> reqs · prompt reads <b>"),
+          ("（复用 <b>", " (cached <b>"), ("</b>） · 生成 <b>", "</b>) · generated <b>"),
+          ("启动", "booted"),
+          ("本次会话尚无请求——统计从引擎启动起累计",
+           "no requests this session — counters run since engine start"),
+          ("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里",
+           "no requests yet — every generation lands here, one row at a time"),
+          ("留存 ", "kept "), (" 条 · 表内显示最近 ", " rows · table shows the latest "),
+          (" 条", " rows"), ("推理速度", "inference"), ("主机", "host"),
+          ("GPU 与显存", "GPU & VRAM"), ("专家缓存", "expert cache"))
+ok(_tpairs(_psrc, _pcopy),
+   "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
+for _pn in sorted(_pb):
+    _b = _pb[_pn]
+    if not _b:
+        continue
+    _bad = []
+    for _ln in _b.splitlines():
+        _t = _ln.strip()
+        if _t.startswith("//"):
+            continue
+        _mk = re.sub(r'(?:\btt|\bt)\("[^"]*","[^"]*"\)', "TT()", _t)
+        for _m2 in re.finditer(r'"([^"\n]*)"', _mk):
+            if not re.search(r"[\u4e00-\u9fff]", _m2.group(1)):
+                continue
+            if 'LANG==="zh"' in _t:
+                continue
+            _bad.append(_m2.group(1))
+    ok(not _bad, "P5b " + _pn + " keeps every Chinese literal inside a tt() pair: "
+       + str(_bad[:3]))
 
 sys.exit(0 if not F else 1)
