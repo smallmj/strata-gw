@@ -1367,17 +1367,60 @@ function ramPct(d){
 }
 /* Context tile — the window the engine reports, filled with the tokens it
    counts (live tokens while it works, the last request when it rests). */
-function ctxTile(d,loaded){
+function ctxParts(d,loaded){
   var eng=(d&&d.engine)||{},lv=(d&&d.live)||{};
   var requests=(d&&d.requests)||[],last=requests[0]||null;
   var state=monState(d,loaded);
-  var ctx=eng.max_context||0,usedNow=0;
-  if(state==="reading"||state==="generating")usedNow=(lv.prompt_tokens||0)+(lv.generated||0);
-  else if(last)usedNow=(last.prompt_tokens||0)+(last.output_tokens||0);
-  var frac=ctx?Math.min(1,usedNow/ctx):0;
-  return '<div class="tile"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">'+Math.round(frac*100)+
-    '<small>%</small></div><div class="sub">'+(ctx?(kfmt(usedNow)+" / "+Math.round(ctx/1024)+"K tok"):"–")+'</div>'+
-    '<div class="pbar'+(ctx?"":" none")+'"><i style="width:'+(frac*100).toFixed(1)+'%"></i></div></div>';
+  var ctx=eng.max_context||0,used=0;
+  if(state==="reading"||state==="generating")used=(lv.prompt_tokens||0)+(lv.generated||0);
+  else if(last)used=(last.prompt_tokens||0)+(last.output_tokens||0);
+  var cached=0,read=0,answer=0;
+  var stale=!!(eng.gen!=null&&last&&last.gen!=null&&last.gen!==eng.gen);
+  if(!stale){
+    if(state==="reading"||state==="generating"){
+      var pt=(lv.prompt_tokens||0);
+      cached=Math.min(lv.reused||0,pt);
+      read=(state==="generating")?(pt-cached):Math.min(Math.max(0,(lv.prompt_read||0)-cached),pt-cached);
+      answer=(state==="generating")?Math.max(0,lv.generated||0):0;
+    }else if(state==="idle"&&last){
+      /* the engine names the process a record came from: across a restart the
+         prefix cache is gone, so that occupancy must not read as reuse */
+      cached=(last.prompt_tokens||0)+(last.output_tokens||0);
+    }
+  }
+  return {ctx:ctx,used:used,cached:cached,read:read,answer:answer,
+          free:Math.max(0,ctx-used),stale:stale,
+          now:(stale?null:(state==="reading"?"read":(state==="generating"?"answer":null)))};
+}
+function ctxLegend(c,parts){
+  if(!c.ctx)return "";
+  var out='<div class="ctx-leg">';
+  parts.forEach(function(x){
+    if(c.stale&&x.k==="cached")return;
+    var v=c[x.k];
+    out+='<span class="cl '+x.cls+(c.now===x.now?" now":"")+'">'+
+      (v?'<i class="k '+x.cls+'"></i>':'<i class="k off"></i>')+x.lab+
+      '<em>'+(v?kfmt(v):"' + DASH + '")+'</em></span>';
+  });
+  return out+'</div>'
+}
+function ctxTile(d,loaded){
+  var c=ctxParts(d,loaded);
+  var frac=c.ctx?Math.min(1,c.used/c.ctx):0;
+  var parts=[
+    {k:"cached",cls:"reuse",now:null,lab:tt("前缀复用","cached")},
+    {k:"read",cls:"rd",now:"read",lab:tt("读入中","reading")},
+    {k:"answer",cls:"an",now:"answer",lab:tt("生成中","answer")},
+    {k:"free",cls:"fr",now:null,lab:tt("余量","free")}
+  ];
+  return '<div class="tile"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
+    Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
+    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):"' + DASH + '") + '</div>' +
+    '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+
+    (c.ctx?(100*c.cached/c.ctx).toFixed(1):0)+'%"></i><i class="rd" style="width:'+
+    (c.ctx?(100*c.read/c.ctx).toFixed(1):0)+'%"></i><i class="an" style="width:'+
+    (c.ctx?(100*c.answer/c.ctx).toFixed(1):0)+'%"></i></div>' +
+    ctxLegend(c,parts) + '</div>';
 }
 function cacheTile(d){
   var eng=(d&&d.engine)||{},hw=(d&&d.hardware)||{};
