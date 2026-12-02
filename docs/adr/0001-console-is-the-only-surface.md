@@ -6,7 +6,9 @@ gw console is the **only** observation and operation surface for a multi-backend
 instance — we do not embed or passthrough the engine's own webui (the browser
 has no api_key through gw, the original page is single-model, and its operations
 would bypass gw's confirmation gates). Engine status surfaces enter the console
-verbatim through `/router/*` proxies, and gw's `/monitor` now 302s to
+verbatim through the gateway's forward seam (`/router/*` mirrors, or the
+catch-all verbatim forward for paths the page already speaks), and gw's
+`/monitor` now 302s to
 `/gateway#sec-monitor` instead of forwarding to a route the engine no longer
 serves.
 
