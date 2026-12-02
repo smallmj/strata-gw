@@ -4,6 +4,8 @@ K-series asserts the console ships ONE top bar (id="ctlbar") that carries
 logo/title, language, theme, video group, external-VRAM bar, version,
 GitHub link and the settings popover (API key + desktop-pet controls).
 Pure static analysis — no server needed. Expect: ALL PASS."""
+import io
+import json
 import os
 import subprocess
 import re
@@ -1515,7 +1517,8 @@ for _key in sorted(_gold):
        "P1 board face " + _key + " is byte-ident to the pre-refactor capture" + _d)
 
 _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "cacheTile", "ramTile",
-           "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint")
+           "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
+           "modelTile", "modelRow", "modelRowPh")
 _pb = {}
 for _pn in _PANELS:
     _pb[_pn] = _ph.fn_src(js, _pn)
@@ -1613,7 +1616,8 @@ ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
 # P5 single source: the board's copy lives as tt() pairs inside the panels -
 # the rule the Q/C/M/F series already hold, now for the board itself.
 _psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
-         + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN"))
+         + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
+         + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
 _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("GPU 负载", "GPU load"), ("显存占用", "VRAM use"), ("GPU 温度", "GPU temp"),
           ("GPU 功耗", "GPU power"), ("PCIe→显存", "PCIe→VRAM"),
@@ -1640,9 +1644,51 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
            "no requests yet — every generation lands here, one row at a time"),
           ("留存 ", "kept "), (" 条 · 表内显示最近 ", " rows · table shows the latest "),
           (" 条", " rows"), ("推理速度", "inference"), ("主机", "host"),
-          ("GPU 与显存", "GPU & VRAM"), ("专家缓存", "expert cache"))
+          ("GPU 与显存", "GPU & VRAM"), ("专家缓存", "expert cache"),
+          ("模型","model"), ("运行统计","run stats"), ("模型名","model"),
+          ("上下文窗口","context window"), ("引擎版本","engine version"),
+          ("解码 运行均值","decode run avg"), ("预填 运行均值","prefill run avg"),
+          ("每次请求","per request"), ("前缀复用","prefix reuse"),
+          ("统计窗口","run window"), (" 上下文"," context"), (" 起"," since"),
+          (" 进"," in"), (" 出"," out"), (" 请求"," reqs"),
+          ("生成 token / 解码时长","generated tok over decode time"),
+          ("只数真正读入的 token","tokens actually read"),
+          ("每次请求的平均进出","mean in/out per request"),
+          ("prompt 中来自复用的比例","of prompt tokens reused"),
+          ("引擎自报","as the engine reports"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
+# P6 the anchor: the board now opens with the model card, and the card is the
+# engine's own words only - no fallback, no literal (ADR-0002).
+_oldp = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t3.json")
+ok(os.path.isfile(_oldp), "P6a the pre-anchor golden is kept beside the live one")
+_pre = json.load(io.open(_oldp, encoding="utf-8")) if os.path.isfile(_oldp) else {}
+_lost = {}
+for _k in sorted(_pre):
+    for _eid in ("mon", "mon-tb", "mon-strip"):
+        _ov = (_gold.get(_k) or {}).get(_eid) or ""
+        _pv = (_pre.get(_k) or {}).get(_eid) or ""
+        _gone = [ln for ln in _pv.split("\n") if ln and ln not in _ov]
+        if _gone: _lost[_k + "/" + _eid] = _gone[:2]
+ok(not _lost, "P6b the anchor row is the only face change - every earlier tile row"
+   + " and table line survives verbatim" + (" :: " + str(list(_lost.items())[:2]) if _lost else ""))
+_DASH = "\u2013"
+_mr = _ph.panel(js, "modelRow", [_hbusy, True])[0] or ""
+ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and "262.1K 上下文" in _mr,
+   "P6c the card speaks the engine model, engine version and context window")
+ok(">41.6 t/s<" in _mr and ">54%<" in _mr and ">3.4K 进 · 1.5K 出<" in _mr
+   and ">463 t/s<" in _mr,
+   "P6d run averages, the reuse share and the per-request shape are the engine totals verbatim")
+_mrs = _ph.panel(js, "modelRow", [_hsparse, True])[0] or ""
+_nb = _mr.count(">" + _DASH + "<")
+_nsp = _mrs.count(">" + _DASH + "<")
+ok(_nsp > _nb, "P6e an older engine leaves the card absent fields a dash, not a guess (%d vs %d)" % (_nb, _nsp))
+ok("v0.1.40" in _mrs and " 上下文" not in _mrs,
+   "P6f the version still reads when the window was never reported")
+_mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
+ok(_mrp.count(">" + _DASH + "<") >= 8 and "载入后点亮" in _mrp,
+   "P6g the pre-load face carries the same eight cells, every figure quiet")
+
 for _pn in sorted(_pb):
     _b = _pb[_pn]
     if not _b:
