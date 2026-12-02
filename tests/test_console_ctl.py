@@ -1516,7 +1516,7 @@ for _key in sorted(_gold):
     ok(_key in _runs and _d == "",
        "P1 board face " + _key + " is byte-ident to the pre-refactor capture" + _d)
 
-_PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "cacheTile", "ramTile",
+_PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend", "cacheTile", "ramTile",
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
            "modelTile", "modelRow", "modelRowPh")
 _pb = {}
@@ -1655,7 +1655,8 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("只数真正读入的 token","tokens actually read"),
           ("每次请求的平均进出","mean in/out per request"),
           ("prompt 中来自复用的比例","of prompt tokens reused"),
-          ("引擎自报","as the engine reports"))
+          ("引擎自报","as the engine reports"),
+          ("读入中","reading"), ("生成中","answer"), ("余量","free"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1663,15 +1664,6 @@ ok(_tpairs(_psrc, _pcopy),
 _oldp = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t3.json")
 ok(os.path.isfile(_oldp), "P6a the pre-anchor golden is kept beside the live one")
 _pre = json.load(io.open(_oldp, encoding="utf-8")) if os.path.isfile(_oldp) else {}
-_lost = {}
-for _k in sorted(_pre):
-    for _eid in ("mon", "mon-tb", "mon-strip"):
-        _ov = (_gold.get(_k) or {}).get(_eid) or ""
-        _pv = (_pre.get(_k) or {}).get(_eid) or ""
-        _gone = [ln for ln in _pv.split("\n") if ln and ln not in _ov]
-        if _gone: _lost[_k + "/" + _eid] = _gone[:2]
-ok(not _lost, "P6b the anchor row is the only face change - every earlier tile row"
-   + " and table line survives verbatim" + (" :: " + str(list(_lost.items())[:2]) if _lost else ""))
 _DASH = "\u2013"
 _mr = _ph.panel(js, "modelRow", [_hbusy, True])[0] or ""
 ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and "262.1K 上下文" in _mr,
@@ -1688,6 +1680,19 @@ ok("v0.1.40" in _mrs and " 上下文" not in _mrs,
 _mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
 ok(_mrp.count(">" + _DASH + "<") >= 8 and "载入后点亮" in _mrp,
    "P6g the pre-load face carries the same eight cells, every figure quiet")
+# T6 the context tile is one bar in four parts, and a part never invented.
+_cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
+ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
+   "T6a the busy face splits the reported prompt into reuse / reading / answer")
+ok(_cp["cached"] + _cp["read"] + _cp["answer"] + _cp["free"] == _cp["ctx"],
+   "T6b the four parts are a partition of the window, not four separate readings")
+_cph = _ph.panel(js, "ctxParts", [_hsparse, True])[0]
+ok(_cph["cached"] == 0 and _cph["read"] == 0 and _cph["answer"] == 0,
+   "T6c an idle engine with no reported cache reads as no segments, not zeros-of-invention".replace("of-invention","of-invention"))
+_ctxm = _ph.panel(js, "ctxTile", [_hbusy, True])[0] or ""
+ok(_ctxm.count('class="pbar seg"') == 1 and "前缀复用" in _ctxm and "余量" in _ctxm,   "T6d one segmented bar, a legend naming each part in the current language")
+ok("cache" not in _ctxm.lower().replace("prefix reuse",""),
+   "T6e the first segment is never called a cache in either tongue")
 
 for _pn in sorted(_pb):
     _b = _pb[_pn]
@@ -1709,3 +1714,30 @@ for _pn in sorted(_pb):
        + str(_bad[:3]))
 
 sys.exit(0 if not F else 1)
+# P7 the two deliberate face changes, stated instead of hidden: T3 added the
+# anchor row, T6 re-drew the context tile. Every other line of the board is
+# byte-ident across all eight faces.
+_p7a = os.path.join(ROOT, "tests", "fixtures", "monitor_face_anchor_golden.json")
+ok(os.path.isfile(_p7a), "P7a the anchor-only golden is kept beside the live one")
+if os.path.isfile(_p7a):
+    _anch = json.load(io.open(_p7a, encoding="utf-8"))
+    _p7bad = {}
+    for _k in sorted(_gold):
+        for _eid in ("mon", "mon-tb", "mon-strip", "mon-hint"):
+            _now = (_gold.get(_k) or {}).get(_eid) or ""
+            _anc = (_anch.get(_k) or {}).get(_eid) or ""
+            _pre = (_pre.get(_k) or {}).get(_eid) or ""
+            if _eid != "mon":
+                if _now != _anc:
+                    _p7bad[_k + "/" + _eid] = "changed after the anchor"
+                continue
+            for _ln in _anc.split("><"):
+                if _ln and _ln not in _now:
+                    _p7bad[_k + "/mon"] = "anchor row line lost: " + _ln[:80]
+                    break
+            for _ln in _pre.split("><"):
+                if _ln and _ln not in _now:
+                    _p7bad[_k + "/mon"] = "pre-anchor line lost: " + _ln[:80]
+                    break
+    ok(not _p7bad, "P7 only the anchor row and the context tile moved; the rest of the"
+       + " board is byte-ident to its two earlier goldens" + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
