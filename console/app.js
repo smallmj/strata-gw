@@ -1700,11 +1700,17 @@ function paintQueue(){
     if(ag._t!==at){ag._t=at;ag.textContent=at}}
 }
 
-/* ---------------- conversation cache card (issue #19, T4) ----------------
-   ADR-0001 zero-synthesis: the card rides the SAME 2.5s pollMetrics payload —
-   d.conversation_cache rendered verbatim, zero new requests, zero invented
-   numbers; a missing field is a quiet dash, never a fabricated zero. The
-   engine offers no cache-clear operation, so nothing is invented here.
+/* ---------------- conversation cache card (issue #19, T4; restated #34, T8)
+   Zero synthesis: the card rides the SAME 2.5s pollMetrics payload —
+   d.conversation_cache, zero new requests; a field the engine did not report
+   is a quiet dash with its reason, never a fabricated zero. The wording
+   follows Strata's own card now: the summary line states how many of the
+   requests it kept reused part of their prompt, and the reused-tokens cell
+   carries the share of the prompt total. That share is the ONLY arithmetic
+   here — over two fields the engine reported, the same division Strata's page
+   does — so it is labelled 派生 / derived (ADR-0002, GLOSSARY "Derivation").
+   Parking words stay parking words: 停放 / 接回 / 腾退 / 拒收, and 前缀复用 is
+   never called a cache (GLOSSARY: three distinct things).
    cachePanel is pure: payload in, HTML out. */
 function cachePanel(cc,have){
   function stat(cls,val,k,sub,title,bar){
@@ -1720,6 +1726,14 @@ function cachePanel(cc,have){
   var h="";
   if(cc.enabled===false)h+='<p class="mnote"><span class="sdot na"></span>'+
     tt("未启用——引擎启动时未给停放预算","disabled — no parking budget was set at engine boot")+'</p>';
+  /* the summary line, in the engine's sentence: of the requests it still
+     remembers, how many read part of their prompt from what it already had.
+     Two reported counts, rendered as given — a count the engine never sent
+     leaves the whole line a dash. */
+  h+='<p class="mnote">'+
+     ((cc.requests_reused==null||cc.requests==null)?"–"
+      :num(cc.requests_reused)+tt(" / "," of ")+num(cc.requests)+
+       tt(" 次请求复用了部分 prompt"," requests reused part of their prompt"))+'</p>';
   h+='<div class="qstats">';
   h+=stat(null,(cc.parked==null||cc.slots==null)?"–":num(cc.parked)+"/"+num(cc.slots),
           tt("停放","parked"));
@@ -1738,8 +1752,16 @@ function cachePanel(cc,have){
           (cc.refused_total&&rf)?tt("RAM 底线","RAM floor")+" "+num(rf.ram_floor)+
             tt(" · 预算 "," · budget ")+num(rf.budget):null,
           cc.refused_total==null?tt("该引擎未报告这一字段","this engine does not report this field"):null);
-  h+=stat(null,(cc.requests_reused==null||cc.requests==null)?"–":num(cc.requests_reused)+"/"+num(cc.requests),
-          tt("复用","reuse"),kfmt(cc.reused_tokens)+tt(" tok"," tok"));
+  /* prompt tokens re-read since start: the engine's own running total. The
+     share of the whole prompt total is derived (reused_tokens / prompt_tokens,
+     exactly as Strata's page divides them) and says so; an engine that never
+     reported the prompt total gets a dash plus its reason, never a guess. */
+  var share=(typeof cc.reused_tokens==="number"&&typeof cc.prompt_tokens==="number"&&cc.prompt_tokens>0)
+      ?(100*cc.reused_tokens/cc.prompt_tokens).toFixed(1)+"%":null;
+  h+=stat(null,(cc.reused_tokens==null)?"–":kfmt(cc.reused_tokens)+tt(" tok"," tok"),
+          tt("自启动以来前缀复用","prefix reuse since start"),
+          share?share+tt(" 占 prompt 总量（派生）"," of all prompt tokens (derived)"):"–",
+          share?null:tt("该引擎未上报 prompt 总量","the engine reports no prompt-token total"));
   h+='</div>';
   /* last park/restore marker — correlates with the request table; the age is
      a FORMAT of last_at, and last_prompt/last_reused never render (per-request
