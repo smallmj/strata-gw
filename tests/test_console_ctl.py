@@ -856,12 +856,17 @@ ok(".ev.gate .kind" in css and "var(--warn)" in css, "Q6b .ev.gate rides the war
 for _cls in (".mcard", ".stat", ".qstats", ".sdot", ".mnote"):
     ok(_cls in css, "Q7 mcard primitive has a skin: " + _cls)
 
-# ---- C: conversation cache card (issue #19, T4) ---------------------------
+# ---- C: conversation cache card (issue #19, T4; restated by #34, T8) ------
 # Design record §2: #mon-cache .mcard rides the SAME 2.5s /metrics payload
 # (d.conversation_cache) — zero new requests, zero synthesis. Card presence,
 # each counter group and both degraded states are pinned against the stub
 # factory payloads (tests/stub_common.py _conv_cache = the SIM_STRATA_CCACHE
 # tri-state shipped by T1) run through a real node execution.
+# T8 restated the card in the engine's current words (#34): a summary line that
+# says "N of M requests reused part of their prompt" and a reused-since-start
+# cell whose share of the prompt total is marked 派生/derived. Parking words —
+# 停放 / 接回 / 腾退 / 拒收 — survive the rewrite; a field the engine never sent
+# stays a dash.
 
 # C1 the card shell: right after #mon-queue, before #mon-strip (design §0.1)
 ok('id="mon-cache"' in html
@@ -879,7 +884,12 @@ _ccopy = (("停放缓存读数在开工后点亮", "parking-cache readings light
            "disabled — no parking budget was set at engine boot"),
           ("停放", "parked"), ("停放大小", "parked size"), ("预算 ", "budget "),
           ("停放次", "parks"), ("接回次", "restores"), ("腾退", "evictions"),
-          ("拒收", "refused"), ("RAM 底线", "RAM floor"), ("复用", "reuse"),
+          ("拒收", "refused"), ("RAM 底线", "RAM floor"),
+          (" / ", " of "),
+          (" 次请求复用了部分 prompt", " requests reused part of their prompt"),
+          ("自启动以来前缀复用", "prefix reuse since start"),
+          (" 占 prompt 总量（派生）", " of all prompt tokens (derived)"),
+          ("该引擎未上报 prompt 总量", "the engine reports no prompt-token total"),
           (" tok", " tok"), ("尚未停放过会话", "nothing parked yet"),
           ("接回", "restored"), ("最近事件：", "last: "), ("前 · 上次 ", " ago · "),
           ("该引擎未报告这一字段", "this engine does not report this field"))
@@ -914,8 +924,12 @@ if _cp:
     ok("预算 4.0 GiB" in _hc1, "C3d budget sub-line prints mibFromMiB(budget_mib)")
     ok(">12<" in _hc1 and ">9<" in _hc1,
        "C3e parks/restores counters render verbatim")
-    ok("14/40" in _hc1 and "3.1K tok" in _hc1,
-       "C3f reuse pair + reused_tokens render verbatim")
+    ok("14 / 40 次请求复用了部分 prompt" in _hc1,
+       "C3f the summary line says it the engine's way: 14 of 40 requests "
+       "reused part of their prompt (#34, T8)")
+    ok(">3.1K tok<" in _hc1 and "31.6% 占 prompt 总量（派生）" in _hc1,
+       "C3f2 reused-since-start total + the prompt-total share, labelled 派生 "
+       "(ADR-0002: the only arithmetic on the card, and it says so)")
 
     # degraded face 1 (SIM_STRATA_CCACHE=absent / cc_mode="absent"): the whole
     # key is missing from an old engine — quiet "not available", card survives
@@ -940,6 +954,53 @@ if _cp:
        "C3l last_at:null degrades to cc.never, no phantom timestamp")
     ok("pbar warm none" in _hc4,
        "C3m zero bytes → dashed .pbar.none (parked:0 rule)")
+
+    # ---- the three faces of the restated cell (#34, T8) --------------------
+    # face 1 — 有值: the engine reported both totals, so the share is the very
+    # division Strata's page does, and it is marked as derived, not as a reading.
+    _hx = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                 '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                 '"reused_tokens":4200,"prompt_tokens":12000},true')
+    ok("5 / 12 次请求复用了部分 prompt" in _hx
+       and "35.0% 占 prompt 总量（派生）" in _hx and ">4.2K tok<" in _hx,
+       "C3x value face: the N of M sentence plus the derived 35.0% share of the prompt total")
+    ok("prompt_tokens" not in _hx,
+       "C3x1 field names never reach the screen; only the engine's own numbers do")
+    # face 2 — 引擎未上报该字段: no prompt total → the share is a dash with the
+    # engine's reason, never a division by zero and never a blanked cell.
+    _hy = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                 '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                 '"reused_tokens":4200},true')
+    ok('title="该引擎未上报 prompt 总量"' in _hy
+       and '<span class="k">自启动以来前缀复用</span><b>4.2K tok</b><span class="s">–</span>' in _hy
+       and "占 prompt 总量" not in _hy,
+       "C3x2 no prompt total reported → the total still reads, its share is a "
+       "dash with the engine's reason, never a division invented from a missing field")
+    # face 3 — 未启用: no parking budget, so every parking counter is the engine's
+    # own zero, while prompt reuse keeps happening — the summary sentence and the
+    # derived share ride the counts the engine reported, not the parking state.
+    ok("未启用——" in _hc4 and "14 / 40 次请求复用了部分 prompt" in _hc4
+       and ">0/8<" in _hc4 and "31.6% 占 prompt 总量（派生）" in _hc4
+       and all(w in _hc4 for w in ("停放", "停放大小", "接回次", "腾退", "拒收")),
+       "C3x3 the 未启用 face: parking counters stay 0 (data), reuse copy still "
+       "speaks the engine's sentence, every parking word survives")
+    # both request counts absent → the whole summary line is one dash
+    _hza = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096},true')
+    ok('<p class="mnote">–</p>' in _hza and "次请求" not in _hza,
+       "C3x4 counts the engine never sent leave the summary a dash, not '0 of 0'")
+    # EN mirror of the restated line and of the missing-total face
+    _hxe = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                  '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                  '"reused_tokens":4200,"prompt_tokens":12000},true', lang="en")
+    ok("5 of 12 requests reused part of their prompt" in _hxe
+       and "35.0% of all prompt tokens (derived)" in _hxe
+       and "prefix reuse since start" in _hxe,
+       "C3x5 EN mirror of the engine's sentence and the derived share")
+    _hye = _ccase('{"enabled":true,"requests":12,"requests_reused":5,"reused_tokens":4200},true',
+                  lang="en")
+    ok('title="the engine reports no prompt-token total"' in _hye
+       and "5 of 12 requests reused part of their prompt" in _hye,
+       "C3x6 EN face 2: same dash + same reason, counts in the engine's order")
 
     import time as _t_c
     # refusal breakdown: refused_total>0 turns warn, the .s sub prints the two
@@ -1713,31 +1774,73 @@ for _pn in sorted(_pb):
     ok(not _bad, "P5b " + _pn + " keeps every Chinese literal inside a tt() pair: "
        + str(_bad[:3]))
 
-sys.exit(0 if not F else 1)
-# P7 the two deliberate face changes, stated instead of hidden: T3 added the
-# anchor row, T6 re-drew the context tile. Every other line of the board is
-# byte-ident across all eight faces.
+# P7 the deliberate face changes, named instead of hidden — three slices have
+# changed the board on purpose: T3 added the anchor row (inside #mon), T6 re-drew
+# the context tile (inside #mon), T8 restated the parking-cache card (#mon-cbody).
+# Everything else, on every one of the eight faces, is byte-ident across the four
+# captured faces: pre-T3, post-T3 (anchor), post-T7 (= pre-T8) and live. The two
+# markup lines T6's four-segment bar replaced are spelled out below rather than
+# waved away, so a fourth face change trips P7 instead of sliding past it — and
+# P7 runs BEFORE the verdict, because a tripwire behind sys.exit is no tripwire.
 _p7a = os.path.join(ROOT, "tests", "fixtures", "monitor_face_anchor_golden.json")
+_p7b = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t8.json")
 ok(os.path.isfile(_p7a), "P7a the anchor-only golden is kept beside the live one")
-if os.path.isfile(_p7a):
+ok(os.path.isfile(_p7b), "P7b the pre-T8 golden is kept beside the live one")
+if os.path.isfile(_p7a) and os.path.isfile(_p7b):
     _anch = json.load(io.open(_p7a, encoding="utf-8"))
+    _pre8 = json.load(io.open(_p7b, encoding="utf-8"))
+    # the lines T6 replaced, spelled out one by one: the one-bar ctx fill and the
+    # widths it carried (busy/off faces had a bar; the sparse face an empty one).
+    # The four-segment bar draws its own widths, so these exact lines are gone.
+    _P7_GONE = ('div class="pbar"', 'div class="pbar none"',
+                'i style="width:2.6%"', 'i style="width:18.8%"')
+    # parking vocabulary the restatement may rephrase but must not drop (both
+    # tongues; a word the earlier cell never carried is skipped by the check)
+    _P7_WORDS = ("停放", "停放大小", "停放次", "接回次", "腾退", "拒收",
+                 "parked", "parked size", "parks", "restores", "evictions", "refused")
     _p7bad = {}
     for _k in sorted(_gold):
-        for _eid in ("mon", "mon-tb", "mon-strip", "mon-hint"):
-            _now = (_gold.get(_k) or {}).get(_eid) or ""
-            _anc = (_anch.get(_k) or {}).get(_eid) or ""
-            _pre = (_pre.get(_k) or {}).get(_eid) or ""
+        _g = _gold.get(_k) or {}
+        _a = _anch.get(_k) or {}
+        _t = _pre8.get(_k) or {}
+        _p3 = _pre.get(_k) or {}
+        for _eid in _faces.COMPARED:
+            _now = _g.get(_eid) or ""
+            _anc = _a.get(_eid) or ""
+            _t8x = _t.get(_eid) or ""
+            _p3x = _p3.get(_eid) or ""
+            if _eid == "mon-cbody":
+                # T8's declared cell. It moved exactly where the engine carries
+                # numbers, and it did NOT touch a degraded one-liner face (the
+                # two quiet lines are unchanged copy); it had not moved in
+                # T2..T7; and the parking words of the old cell still read.
+                _had_stats = 'class="qstats"' in _t8x
+                if (_now != _t8x) != _had_stats:
+                    _p7bad[_k + "/" + _eid] = ("the parking-cache restatement did not land"
+                                               if _had_stats else
+                                               "restatement touched a face with no engine numbers")
+                if _anc != _t8x:
+                    _p7bad[_k + "/" + _eid] = "this cell also moved outside T8"
+                for _w in _P7_WORDS:
+                    if _w in _t8x and _w not in _now:
+                        _p7bad[_k + "/" + _eid] = "parking word lost: " + _w
+                continue
             if _eid != "mon":
-                if _now != _anc:
-                    _p7bad[_k + "/" + _eid] = "changed after the anchor"
+                if _now != _anc or _now != _t8x or _now != _p3x:
+                    _p7bad[_k + "/" + _eid] = "moved outside the three declared faces"
                 continue
             for _ln in _anc.split("><"):
-                if _ln and _ln not in _now:
+                if _ln and _ln not in _now and _ln not in _P7_GONE:
                     _p7bad[_k + "/mon"] = "anchor row line lost: " + _ln[:80]
                     break
-            for _ln in _pre.split("><"):
-                if _ln and _ln not in _now:
+            for _ln in _p3x.split("><"):
+                if _ln and _ln not in _now and _ln not in _P7_GONE:
                     _p7bad[_k + "/mon"] = "pre-anchor line lost: " + _ln[:80]
                     break
-    ok(not _p7bad, "P7 only the anchor row and the context tile moved; the rest of the"
-       + " board is byte-ident to its two earlier goldens" + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
+            if _now != _t8x:
+                _p7bad[_k + "/mon"] = "the tiles moved along with the cache card"
+    ok(not _p7bad, "P7 only the anchor row, the context tile and the parking-cache card"
+       + " moved; every other board line is byte-ident to the three earlier goldens"
+       + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
+
+sys.exit(0 if not F else 1)
