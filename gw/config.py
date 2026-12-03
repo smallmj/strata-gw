@@ -17,7 +17,7 @@ from urllib import request as urlrequest
 # the deployment box's own reported build, which lives in that box's
 # terminal/engine/BUILD.json - unreadable from this checkout, and an agent never
 # touches that box. No version is guessed here; it bumps off a box-reported line.
-TESTED_UP_TO = {"engine": "0.1.65", "strata": "v0.2.23"}
+TESTED_UP_TO = {"engine": "0.1.72", "strata": "v0.2.24"}
 
 # repo root (the directory holding strata-router.py; gw/ lives under it)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
