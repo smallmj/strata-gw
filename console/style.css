@@ -400,6 +400,11 @@ html[data-theme=light] .acts .load{color:#fff}
 #mon-prog i{display:block;height:100%;width:0;border-radius:4px;background:var(--ac);transition:width .5s}
 #mon{display:flex;flex-direction:column;gap:16px}
 .mgrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px;min-width:0}
+.gpusub{display:flex;flex-wrap:wrap;gap:10px;margin:-6px 0 2px}
+.gpucard{display:flex;gap:8px;align-items:baseline;font-size:.72rem;color:var(--muted)}
+.gpucard .gi{color:var(--dim)}
+.mpcie{margin:-4px 0 0;font-size:.76rem}
+.mpcie.warn{color:var(--warn,var(--o))}
 .mband{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tile{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--card);
   backdrop-filter:blur(10px);padding:13px 15px 9px;overflow:hidden;transition:border-color .3s,transform .3s}

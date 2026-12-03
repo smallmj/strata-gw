@@ -1497,7 +1497,7 @@ function monTiles(d,loaded,busy){
   by.ctx=ctxTile(d,loaded);
   by.cache=cacheTile(d);
   by.ram=ramTile(d);
-  return modelRow(d,loaded)+bandWall(by);
+  return modelRow(d,loaded)+gpuSub(d)+pcieHead(hw)+bandWall(by);
 }
 /* the pre-load face: same bands, same tiles, every figure a quiet dash */
 function monTilesPh(){
@@ -1654,6 +1654,90 @@ function fetchWide(){
     })
     .catch(function(){_widefail=1;_wide=null;renderMonitor()});
 }
+/* multi-card truth (T7): a two-GPU box cannot be described by one number.
+   The engine reports per-card readings when it has them; we list them under
+   the GPU tile, one line per card, and say nothing at all when it does not. */
+function gpuSub(d){
+  var hw=(d&&d.hardware)||{},g=hw.gpus||[];
+  if(g.length<2)return ;
+  var out='<div class="gpusub">';
+  g.forEach(function(c){
+    if(!c)return;
+    var link=(c.pcie_gen!=null)?('Gen'+c.pcie_gen+' x'+(c.pcie_width!=null?c.pcie_width:"?")):"–";
+    var mem=(c.mem_used!=null&&c.mem_total!=null)?(gbf(c.mem_used,1)+'/'+gbf(c.mem_total,1)+tt(" 显存"," vram")): "–";
+    out+='<div class="gpucard"><span class="gi">#'+(c.index!=null?c.index:"?")+'</span><span class="gv">'+mem+'</span><span class="gt">'+(c.temp!=null?num(c.temp)+"°":"–")+'</span><span class="gl">'+link+'</span></div>';
+  });
+  return out+'</div>'
+}
+/* The weakest PCIe link is arithmetic over the engine's own reported and max
+   values: a card running below its slot capability is where expert swaps get
+   slow. Never a claim about hardware we were not told. */
+function pcieWeak(hw){
+  hw=hw||{};
+  function down(c){if(!c)return false;
+    if(c.pcie_gen!=null&&c.pcie_gen_max!=null&&c.pcie_gen<c.pcie_gen_max)return true;
+    return !!(c.pcie_width!=null&&c.pcie_width_max!=null&&c.pcie_width<c.pcie_width_max)}
+  if(down(hw.gpu_pcie_bottleneck))return hw.gpu_pcie_bottleneck;
+  var worst=null;
+  (hw.gpus||[]).forEach(function(c){
+    if(!down(c))return;
+    if(!worst||(c.pcie_gen!=null&&c.pcie_gen<worst.pcie_gen))worst=c;
+  });
+  if(worst)return worst;
+  if(down(hw))return hw;
+  return null
+}
+function pcieHead(hw){
+  var b=pcieWeak(hw);
+  if(!b)return ;
+  var gen=(b.pcie_gen!=null?('Gen'+b.pcie_gen):"?")+'/Gen'+(b.pcie_gen_max!=null?b.pcie_gen_max:"?");
+  var wid='x'+(b.pcie_width!=null?b.pcie_width:"?")+'x'+(b.pcie_width_max!=null?b.pcie_width_max:"?");
+  var who=(b.index!=null)?(tt("卡 ","card ")+b.index+": "):"";
+  return '<p class="mpcie warn">'+who+tt("PCIe 最弱链路 ","weakest PCIe link ")+gen+" · "+wid+tt("（低于该卡槽位能力）"," (below this card slot capability)")+'</p>'
+}
+
+/* multi-card truth (T7): a two-GPU box cannot be described by one number.
+   The engine reports per-card readings when it has them; we list them under
+   the GPU tile, one line per card, and say nothing at all when it does not. */
+function gpuSub(d){
+  var hw=(d&&d.hardware)||{},g=hw.gpus||[];
+  if(g.length<2)return ;
+  var out='<div class="gpusub">';
+  g.forEach(function(c){
+    if(!c)return;
+    var link=(c.pcie_gen!=null)?('Gen'+c.pcie_gen+' x'+(c.pcie_width!=null?c.pcie_width:"?")):"–";
+    var mem=(c.mem_used!=null&&c.mem_total!=null)?(gbf(c.mem_used,1)+'/'+gbf(c.mem_total,1)+tt(" 显存"," vram")): "–";
+    out+='<div class="gpucard"><span class="gi">#'+(c.index!=null?c.index:"?")+'</span><span class="gv">'+mem+'</span><span class="gt">'+(c.temp!=null?num(c.temp)+"°":"–")+'</span><span class="gl">'+link+'</span></div>';
+  });
+  return out+'</div>'
+}
+/* The weakest PCIe link is arithmetic over the engine's own reported and max
+   values: a card running below its slot capability is where expert swaps get
+   slow. Never a claim about hardware we were not told. */
+function pcieWeak(hw){
+  hw=hw||{};
+  function down(c){if(!c)return false;
+    if(c.pcie_gen!=null&&c.pcie_gen_max!=null&&c.pcie_gen<c.pcie_gen_max)return true;
+    return !!(c.pcie_width!=null&&c.pcie_width_max!=null&&c.pcie_width<c.pcie_width_max)}
+  if(down(hw.gpu_pcie_bottleneck))return hw.gpu_pcie_bottleneck;
+  var worst=null;
+  (hw.gpus||[]).forEach(function(c){
+    if(!down(c))return;
+    if(!worst||(c.pcie_gen!=null&&c.pcie_gen<worst.pcie_gen))worst=c;
+  });
+  if(worst)return worst;
+  if(down(hw))return hw;
+  return null
+}
+function pcieHead(hw){
+  var b=pcieWeak(hw);
+  if(!b)return ;
+  var gen=(b.pcie_gen!=null?('Gen'+b.pcie_gen):"?")+'/Gen'+(b.pcie_gen_max!=null?b.pcie_gen_max:"?");
+  var wid='x'+(b.pcie_width!=null?b.pcie_width:"?")+'x'+(b.pcie_width_max!=null?b.pcie_width_max:"?");
+  var who=(b.index!=null)?(tt("卡 ","card ")+b.index+": "):"";
+  return '<p class="mpcie warn">'+who+tt("PCIe 最弱链路 ","weakest PCIe link ")+gen+" · "+wid+tt("（低于该卡槽位能力）"," (below this card slot capability)")+'</p>'
+}
+
 function showAllBtn(d,open,def){
   var kept=(d&&d.requests_kept)||0, cap=(def==null?TROWS:def);
   var on=!!open&&kept>cap;

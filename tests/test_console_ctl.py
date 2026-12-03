@@ -1603,7 +1603,8 @@ _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
            "modelTile", "modelRow", "modelRowPh",
            "mergedRows", "speedRows", "speedRange", "widePanel", "showAllBtn",
-           "hwSample", "hwAverages", "busyPanel")
+           "hwSample", "hwAverages", "busyPanel",
+           "gpuSub", "pcieWeak", "pcieHead")
 _pb = {}
 for _pn in _PANELS:
     _pb[_pn] = _ph.fn_src(js, _pn)
@@ -1742,6 +1743,9 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("prompt 中来自复用的比例","of prompt tokens reused"),
           ("引擎自报","as the engine reports"),
           ("读入中","reading"), ("生成中","answer"), ("余量","free"),
+          (" 显存"," vram"), ("卡 ","card "),
+          ("PCIe 最弱链路 ","weakest PCIe link "),
+          ("（低于该卡槽位能力）"," (below this card slot capability)"),
           ("显示全部","show all"), ("只看最近","show fewer"),
           ("最低 ","min "), (" · 最高 "," · max "),
           ("显示全部","show all"), ("只看最近","show fewer"),
@@ -1844,6 +1848,25 @@ ok(_bp["power"] == 301 and _bp["temp"] == 74 and "观察 40" in _bp["span"] and 
    "W9c the figure says what span it watched and how near the cap it ran")
 _bp0 = _ph.panel(js, "busyPanel", [_av0, 0])[0]
 ok(_bp0["power"] is None and _bp0["capPct"] is None, "W9d an unwatched window draws nothing")
+# K40 (T7): multi-card readings and the weakest PCIe link, both from the
+# engine's own per-card fields; a single-card engine says nothing at all.
+_gs = _ph.panel(js, "gpuSub", [_hoff])[0] or ""
+ok(_gs.count("gpucard") == 2 and "#0" in _gs and "#1" in _gs,
+   "K40a a two-card engine lists one line per card, indexed as the engine names them")
+_gs1 = _ph.panel(js, "gpuSub", [_hbusy])[0] or ""
+ok(_gs1 == "", "K40b no gpus array means no invented per-card lines")
+_pw = _ph.panel(js, "pcieWeak", [_hoff["hardware"]])[0]
+ok(_pw and _pw.get("index") == 1,
+   "K40c the weak link is the card the engine reports as below its slot")
+_pw0 = _ph.panel(js, "pcieWeak", [_hsparse["hardware"]])[0]
+ok(_pw0 is None, "K40d a link at its capability raises no note")
+_phx = _ph.panel(js, "pcieHead", [_hoff["hardware"]])[0] or ""
+ok("Gen3/Gen4" in _phx and "x8x16" in _phx and "卡 1" in _phx,
+   "K40e the headline states the link against its capability, per card")
+ok(not _ph.panel(js, "pcieHead", [_hsparse["hardware"]])[0],
+   "K40f no weak link, no headline")
+ok("最弱链路" in _phx, "K40g the note is bilingual copy, not a machine name")
+
 # T6 the context tile is one bar in four parts, and a part never invented.
 _cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
 ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
