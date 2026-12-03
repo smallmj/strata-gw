@@ -398,12 +398,14 @@ html[data-theme=light] .acts .load{color:#fff}
 #mon-who{font-size:.72rem;color:var(--dim);letter-spacing:.05em;flex:none;max-width:30ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mon-prog{flex:0 1 200px;min-width:120px;height:6px;border-radius:4px;background:rgba(148,163,184,.16);overflow:hidden;align-self:center}
 #mon-prog i{display:block;height:100%;width:0;border-radius:4px;background:var(--ac);transition:width .5s}
-#mon{display:flex;flex-direction:column;gap:16px}
+#mon{display:flex;flex-direction:column;gap:20px}
 .monwrap{display:grid;gap:0}
-@media(min-width:1080px){.monwrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;
-  column-gap:22px}.monwrap #mon{grid-column:1;grid-row:1}.monwrap #mon-strip{grid-column:1;grid-row:2}
+@media(min-width:1560px){.monwrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;
+  column-gap:26px}.monwrap #mon{grid-column:1;grid-row:1}.monwrap #mon-strip{grid-column:1;grid-row:2}
   .monwrap .reqwrap{grid-column:2;grid-row:1}.monwrap #mon-hint{grid-column:2;grid-row:2}}
-.mgrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:10px;min-width:0}
+.mgrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px;min-width:0}
+.mgrp .tile.ctxwrap{grid-column:1/-1}
+.mgrp+.mgrp{margin-top:16px}
 .gpusub{display:flex;flex-wrap:wrap;gap:10px;margin:-6px 0 2px}
 .gpucard{display:flex;gap:8px;align-items:baseline;font-size:.72rem;color:var(--muted)}
 .gpucard .gi{color:var(--dim)}
@@ -420,6 +422,9 @@ html[data-theme=light] .acts .load{color:#fff}
 .tile .sub{font-size:.68rem;color:var(--muted);min-height:1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile svg{width:100%;height:30px;margin-top:auto;padding-top:7px;color:var(--ac,var(--q))}
 .tile .pbar{margin-top:auto}
+/* the context gauge spans a full row: the bar reads long, the legend keeps to it */
+.tile.ctxwrap .pbar{height:10px;min-width:min(100%,420px)}
+.tile.ctxwrap .ctx-leg{margin-top:8px}
 .tile .area{fill:currentColor;opacity:.12}
 .tile .line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .tile.alt{--ac:var(--s)}

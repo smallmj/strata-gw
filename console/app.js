@@ -1264,8 +1264,7 @@ var MF_TT={
   reuse:[tt("前缀复用","prefix reuse"),""],win:[tt("统计窗口","run window"),""]
 };
 var MFLOWS=[
-  {label:tt("模型","model"),keys:["name","ctxwin","engver"]},
-  {label:tt("运行统计","run stats"),keys:["perreq","reuse","win"]}
+  {label:tt("模型","model"),keys:["name","engver"]}
 ];
 function flowBox(g,by){
   var t="";g.keys.forEach(function(k){t+=by[k]});
@@ -1291,18 +1290,15 @@ function modelRow(d,loaded){
   var winN=t.requests?(winLab+num(t.requests)+tt(" 请求"," reqs")):"";
   var by={};
   by.name=modelTile("name",(loaded!==false&&eng.model)?esc(eng.model):"–",st.gpu_name?esc(st.gpu_name):"",false);
-  by.ctxwin=modelTile("ctxwin",win,winSub,false);
   by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
-  by.perreq=modelTile("perreq",perreq,tt("每次请求的平均进出","mean in/out per request"),false);
-  by.reuse=modelTile("reuse",reuse,tt("prompt 中来自复用的比例","of prompt tokens reused"),false);
-  by.win=modelTile("win",winSince,winN,false);
   var out=[];
   for(var i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
   return '<div class="mrow">'+out.join("")+'</div>'
 }
 function modelRowPh(){
   var by={},i;
-  for(i in MF_TT){by[i]=modelTile(i,"–",tt("载入后点亮","lights up once loaded"),true)}
+  var kk=[];MFLOWS.forEach(function(g){g.keys.forEach(function(k){kk.push(k)})});
+  for(i=0;i<kk.length;i++){by[kk[i]]=modelTile(kk[i],"–",tt("载入后点亮","lights up once loaded"),true)}
   var out=[];
   for(i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
   return '<div class="mrow">'+out.join("")+'</div>'

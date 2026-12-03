@@ -1704,7 +1704,7 @@ ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
 _psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
          + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
          + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
-_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("专家缓存","expert cache"),("模型","model"),("运行统计","run stats"),("模型名","model"),("上下文窗口","context window"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("每次请求的平均进出","mean in/out per request"),("prompt 中来自复用的比例","of prompt tokens reused"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window · engine-capped"),("最低","min"),("最高","max"))
+_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("专家缓存","expert cache"),("模型名","model"),("上下文窗口","context window"),("模型","model"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window · engine-capped"),("最低","min"),("最高","max"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1714,26 +1714,26 @@ ok(os.path.isfile(_oldp), "P6a the pre-anchor golden is kept beside the live one
 _pre = json.load(io.open(_oldp, encoding="utf-8")) if os.path.isfile(_oldp) else {}
 _DASH = "\u2013"
 _mr = _ph.panel(js, "modelRow", [_hbusy, True])[0] or ""
-ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and ">262.1K<" in _mr
-   and "上下文 · 引擎自报" in _mr,
-   "P6c the card speaks the engine model, engine version and context window")
+ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and "ctxwin" not in _mr
+   and "引擎自报" in _mt and "K tok" in _mt,
+   "P6c the card names the model and version; the window is stated once, on the gauge")
 _mt_en = _ph.panel(js, "monTiles", [_hbusy, True, {"power": 313, "temp": 74, "span": "busy", "capPct": 86}], lang="en")[0] or ""
 ok(">41.7<small>tok/s</small>" in _mt and "当前 decode" in _mt and "prefill · 运行均值" in _mt
    and "最低 41.6" in _mt and "45.7" in _mt and "984" in _mt and "2042" in _mt
    and "min 41.6 – max 45.7" in _mt_en and "min 984 – max 2042" in _mt_en,
    "P6d-1 one speed tile carries current, run mean and the window span together")
-ok(">54%<" in _mr and ">3.4K 进 · 1.5K 出<" in _mr
-   and ">41.6 t/s<" not in _mr and ">463 t/s<" not in _mr,
-   "P6d the run-stats card stopped repeating what the speed tiles say")
+ok("ctxwin" not in _mr and "perreq" not in _mr and "by.reuse=" not in js
+   and ">41.6 t/s<" not in _mr and ">463 t/s<" not in _mr and ">3.4K" not in _mr,
+   "P6d nothing on the board says the window, the reuse share or an average twice")
 _mrs = _ph.panel(js, "modelRow", [_hsparse, True])[0] or ""
-_nb = _mr.count(">" + _DASH + "<")
-_nsp = _mrs.count(">" + _DASH + "<")
-ok(_nsp > _nb, "P6e an older engine leaves the card absent fields a dash, not a guess (%d vs %d)" % (_nb, _nsp))
-ok("v0.1.40" in _mrs and " 上下文" not in _mrs,
-   "P6f the version still reads when the window was never reported")
+_mtsp = _ph.panel(js, "monTiles", [_hsparse, True, {}])[0] or ""
+ok(_mtsp.count(">" + _DASH + "<") >= 4,
+   "P6e an older engine leaves every absent figure a dash, not a guess (%d seen)" % _mtsp.count(">" + _DASH + "<"))
+ok("v0.1.40" in _mrs and "262.1K" not in _mrs and "262.1K" not in _mt,
+   "P6f the version still reads, and no number is stated twice on the board")
 _mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
-ok(_mrp.count(">" + _DASH + "<") >= 6 and "载入后点亮" in _mrp,
-   "P6g the pre-load face carries the same six card cells, every figure quiet")
+ok(_mrp.count(">" + _DASH + "<") >= 2 and "载入后点亮" in _mrp,
+   "P6g the pre-load face carries the same two card cells, every figure quiet")
 # W series (T4): the run window — the engine's own retained count drives the
 # table size, the widened pull merges rows without inventing them, and the
 # min/max are arithmetic over the rows the engine reported (ADR-0002).
