@@ -1867,6 +1867,18 @@ ok(not _ph.panel(js, "pcieHead", [_hsparse["hardware"]])[0],
    "K40f no weak link, no headline")
 ok("最弱链路" in _phx, "K40g the note is bilingual copy, not a machine name")
 
+# K41 (#29/#33 shape): the per-card lines live inside the GPU tile, and the
+# context card shares a row with the request table on a wide screen.
+_k41a = _ph.panel(js, "monTiles", [_hoff, False, {}])[0] or ""
+_k41b = _k41a.find('</div><div class="tile', _k41a.index("GPU 负载"))
+ok(_k41b > -1 and _k41a.index("gpucard") > _k41a.index("GPU 负载")
+   and _k41a.index("gpucard") < _k41b,
+   "K41a the per-card lines live inside the GPU tile, not beside the wall")
+ok("class=\"monwrap\"" in html
+   and ".monwrap #mon{grid-column:1" in css
+   and ".monwrap .reqwrap{grid-column:2" in css
+   and ".monwrap #mon-hint{grid-column:2" in css,
+   "K41b the board is one column, the request table and its note the other, at >=1080px")
 # T6 the context tile is one bar in four parts, and a part never invented.
 _cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
 ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
