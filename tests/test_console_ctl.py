@@ -1603,7 +1603,8 @@ for _key in sorted(_gold):
 _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend", "cacheTile", "ramTile",
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
            "modelTile", "modelRow", "modelRowPh",
-           "mergedRows", "speedRows", "speedRange", "widePanel", "showAllBtn",
+           "mergedRows", "speedRows", "speedRange", "widePanel", "wideIn",
+           "showAllBtn",
            "hwSample", "hwAverages", "busyPanel",
            "gpuSub", "pcieWeak", "pcieHead")
 _pb = {}
@@ -1705,7 +1706,7 @@ ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
 _psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
          + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
          + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
-_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("引擎自报窗口起点","as the engine reports"),("显示全部","show all"),("只看最近","show fewer"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
+_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("窗口保留","rows kept"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1738,13 +1739,106 @@ ok(_mrp.count(">" + _DASH + "<") >= 2 and "载入后点亮" in _mrp,
 ok('grid-template-columns:repeat(4,minmax(0,1fr))' in css and 'gap:14px' in css
    and 'grid-template-columns:repeat(2,minmax(0,1fr))' in css,
    "K43a the wall is a fixed 4-up grid (2-up narrow) with one gap rhythm")
-_k43b = re.findall(r'<section class="mgrp">(.*?)</section>', _mt, re.S)
-ok(_k43b and [len(re.findall(r'<div class="tile', s)) for s in _k43b] == [5, 4, 4],
-   "K43b no band ends with one or two lonely cards: every row is full")
-ok(re.search(r'class="tile[^"]*span4', _mt) is not None and 'grid-column:1/-1' in css,
-   "K43c full-width cards are the second and only other size, marked in markup")
-ok(not re.findall('<em>([^<]*)</em>', _mt + _mtsp) or all(re.fullmatch('[-0-9.,KM]+', x) for x in re.findall('<em>([^<]*)</em>', _mt + _mtsp)),
+def _k44_spans(markup):
+    """the cards of one band section, in markup order, as the columns each takes"""
+    out = []
+    for _cls in re.findall(r'<div class="(tile[^"]*)"', markup):
+        _w = _cls.split()
+        if "span2" in _w:
+            out.append(2)
+        elif any(_x.startswith("span") for _x in _w):
+            out.append(0)                     # a third size: never legal here
+        else:
+            out.append(1)
+    return out
+
+
+def _k44_rows(spans, cols):
+    """pack the cards into rows of `cols` columns and report what each row carries,
+    so a row left short reads as a hole instead of passing unnoticed"""
+    rows, cur = [], 0
+    for _s in spans:
+        if _s == 0 or _s > cols:
+            return [-1]
+        if cur + _s > cols:
+            rows.append(cur)
+            cur = _s
+        else:
+            cur += _s
+    rows.append(cur)
+    return rows
+
+_k43b = re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>', _mt, re.S)
+_k43c = [_k44_spans(_s) for _s in _k43b]
+ok(_k43c == [[2, 2], [1, 1, 2], [2, 2], [1, 1, 1, 1], [1, 1, 1, 1]],
+   'K43b five bands, and each one says how wide its cards are: the two model cards, the '
+   'three inference cards (the gauge is a half-row), the window paired with the samples, '
+   'then the GPU row and the host row of four quarters')
+ok(all(all(_r == 4 for _r in _k44_rows(_sp, 4)) for _sp in _k43c),
+   'K43c every band fills its 4-column rows completely: no hole, no full-row card')
+ok(not re.findall('<em>([^<]*)</em>', _mt + _mtsp) or all(
+    re.fullmatch('[-0-9.,KM\u2013\u2014]+', x)
+    for x in re.findall('<em>([^<]*)</em>', _mt + _mtsp)),
    'K43d every legend figure is a number or a dash, never an unevaluated expression')
+# a quote-splice that never evaluates must never reach the page, in any captured face
+_k43e = [v for _f in _gold.values() for k2, v in (_f or {}).items() if 'pre' not in k2 and 'anchor' not in k2]
+ok(not any(('+ DASH +' in v or 'dashTxt(' in v or '+ tt(' in v) for v in _k43e),
+   'K43e no captured face carries an unevaluated expression of any kind')
+
+# K44 (the owner rule, pinned as an INVARIANT rather than as today's numbers): the wall
+# is a tidy grid of exactly two card sizes - a quarter of the row or half of it - and no
+# row starts before the one above it is completely filled. Walks the #mon markup of every
+# captured face, the quiet placeholder faces included.
+_k44bad = {}
+for _fk in sorted(_gold):
+    _fmark = (_gold[_fk] or {}).get('mon') or ''
+    _fsecs = re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>', _fmark, re.S)
+    if not _fsecs:
+        _k44bad[_fk] = 'the face carries no band section at all'
+        continue
+    for _si, _s in enumerate(_fsecs):
+        _sp = _k44_spans(_s)
+        if not _sp:
+            _k44bad['%s#%d' % (_fk, _si)] = 'a band with no cards'
+        elif 0 in _sp:
+            _k44bad['%s#%d' % (_fk, _si)] = 'a card spans more than half the row: %s' % _sp
+        elif any(_r != 4 for _r in _k44_rows(_sp, 4)):
+            _k44bad['%s#%d' % (_fk, _si)] = 'a row is left short: cards=%s rows=%s' % (
+                _sp, _k44_rows(_sp, 4))
+ok(not _k44bad,
+   'K44a all %d captured faces tile their bands into complete 4-column rows'
+   % len(_gold)
+   + ('' if not _k44bad else ' :: ' + '; '.join('%s: %s' % _kv for _kv in sorted(_k44bad.items())[:4])))
+_k44sizes = sorted({x for _fk in sorted(_gold)
+                    for _s in re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                                         (_gold[_fk] or {}).get('mon') or '', re.S)
+                    for x in _k44_spans(_s)})
+ok(_k44sizes == [1, 2],
+   'K44b only two card sizes exist anywhere on the wall, a quarter and a half (saw %s)'
+   % _k44sizes)
+_k44shape = {tuple(tuple(_k44_spans(_s)) for _s in
+                  re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                             (_gold[_fk] or {}).get('mon') or '', re.S))
+             for _fk in sorted(_gold)}
+ok(len(_k44shape) == 1 and next(iter(_k44shape)) ==
+   ((2, 2), (1, 1, 2), (2, 2), (1, 1, 1, 1), (1, 1, 1, 1)),
+   'K44c every face, live or placeholder, composes the same five bands at the same sizes: %s'
+   % sorted(_k44shape))
+_k44thin = {}
+for _fk in sorted(_gold):
+    for _si, _s in enumerate(re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                                        (_gold[_fk] or {}).get('mon') or '', re.S)):
+        _sp = _k44_spans(_s)
+        if any(_r != 2 for _r in _k44_rows(_sp, 2)):
+            _k44thin['%s#%d' % (_fk, _si)] = 'cards=%s rows=%s' % (_sp, _k44_rows(_sp, 2))
+ok(not _k44thin,
+   'K44d the wall stays full at the 2-up breakpoint too (a half-row card simply takes the '
+   'whole narrow row, so nothing orphans)'
+   + ('' if not _k44thin else ' :: ' + '; '.join('%s: %s' % _kv for _kv in sorted(_k44thin.items())[:4])))
+ok('.mgrp .tile.span2{grid-column:span 2}' in css and '.mgrp.wide' not in css
+   and '.mgrp>div{' not in css and 'style="--c:' not in js and '<div class="mrow">' not in js,
+   'K44e the span rides in the markup, not in a wrapper: the wide / mrow / --c scaffolding is gone')
+
 
 # W series (T4): the run window — the engine's own retained count drives the
 # table size, the widened pull merges rows without inventing them, and the
@@ -1918,7 +2012,9 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c) and os
     # mean; those exact texts are named here, not waved away (whole-line form,
     # since the split at "><" yields fragments).
     # the retired band-group scaffolding: the row wrapper, the divider and the
-    # proportional group boxes no longer exist anywhere on the wall.
+    # proportional group boxes no longer exist anywhere on the wall. This cut took the
+    # last of it: the model row stopped being a div.mrow holding a style="--c:2" box and
+    # became a band section whose two cards each carry their span in their own class.
     _P7_GONE = ('div class="pbar"', 'div class="pbar none"',
             '<path class="area" d="M0,32L0.0,9.8L50.0,9.2L100.0,8.6L100,32Z">',
             '<path class="line" d="M0.0,9.8L50.0,9.2L100.0,8.6">',

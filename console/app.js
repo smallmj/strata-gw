@@ -1239,7 +1239,8 @@ var TILES=[
   {key:"disk",label:tt("磁盘读取","disk read"),unit:"MB/s",series:"disk_read_mb"}
 ];
 var BANDS=[
-  {label:tt("推理速度","inference"),keys:["decode","prefill","ctx","win"]},
+  {label:tt("推理速度","inference"),keys:["decode","prefill","ctx"]},
+  {label:tt("统计窗口","run window"),keys:["win","sample"]},
   {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","power","cache"]},
   {label:tt("主机","host"),keys:["cpu","ram","pcie","disk"]},
 ];
@@ -1255,7 +1256,6 @@ function bandWall(by){
   for(var i=0;i<BANDS.length;i++){
     var b=BANDS[i],t="";
     b.keys.forEach(function(k){t+=by[k]});
-    if(i===0)t+=widePanel(null)
     out+='<section class="mgrp"><div class="mband">'+b.label+'</div>'+t+'</section>';
   }
   return out
@@ -1270,10 +1270,10 @@ var MFLOWS=[
 ];
 function flowBox(g,by){
   var t="";g.keys.forEach(function(k){t+=by[k]});
-  return '<div class="mgrp" style="--c:'+g.keys.length+'"><div class="mband">'+g.label+'</div>'+t+'</div>'
+  return '<section class="mgrp"><div class="mband">'+g.label+'</div>'+t+'</section>'
 }
 function modelTile(k,val,sub,ph){
-  return '<div class="tile'+(ph?" ph":"")+'"><div class="lab">'+MF_TT[k][0]+'</div>'+
+  return '<div class="tile'+(ph?" ph":"")+' span2"><div class="lab">'+MF_TT[k][0]+'</div>'+
     '<div class="val">'+val+'</div><div class="sub">'+sub+'</div></div>'
 }
 function modelRow(d,loaded){
@@ -1295,7 +1295,7 @@ function modelRow(d,loaded){
   by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
   var out=[];
   for(var i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
-  return '<div class="mrow">'+out.join("")+'</div>'
+  return out.join("")
 }
 function modelRowPh(){
   var by={},i;
@@ -1303,7 +1303,7 @@ function modelRowPh(){
   for(i=0;i<kk.length;i++){by[kk[i]]=modelTile(kk[i],"–",tt("载入后点亮","lights up once loaded"),true)}
   var out=[];
   for(i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
-  return '<div class="mrow">'+out.join("")+'</div>'
+  return out.join('')
 }
 var MONTS=0,HTEMP=90,HRAM=95,HPOW=95; /* at-a-glance worry thresholds: degC / % of system RAM / % of the GPU power cap */
 function paintHealth(d,hw,rp){
@@ -1379,6 +1379,8 @@ function ramPct(d){
 }
 /* Context tile — the window the engine reports, filled with the tokens it
    counts (live tokens while it works, the last request when it rests). */
+function dashTxt(){return tt("—","–")}
+
 function ctxParts(d,loaded){
   var eng=(d&&d.engine)||{},lv=(d&&d.live)||{};
   var requests=(d&&d.requests)||[],last=requests[0]||null;
@@ -1412,7 +1414,7 @@ function ctxLegend(c,parts){
     var v=c[x.k];
     out+='<span class="cl '+x.cls+(c.now===x.now?" now":"")+'">'+
       (v?'<i class="k '+x.cls+'"></i>':'<i class="k off"></i>')+x.lab+
-      '<em>'+(v?kfmt(v):" + DASH + ")+'</em></span>';
+      '<em>'+(v?kfmt(v):dashTxt())+'</em></span>';
   });
   return out+'</div>'
 }
@@ -1425,9 +1427,9 @@ function ctxTile(d,loaded){
     {k:"answer",cls:"an",now:"answer",lab:tt("生成中","answer")},
     {k:"free",cls:"fr",now:null,lab:tt("余量","free")}
   ];
-  return '<div class="tile ctxwrap span4"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
+  return '<div class="tile ctxwrap span2"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
     Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
-    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):" + DASH + ") + '</div>' +
+    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):dashTxt()) + '</div>' +
     '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+
     (c.ctx?(100*c.cached/c.ctx).toFixed(1):0)+'%"></i><i class="rd" style="width:'+
     (c.ctx?(100*c.read/c.ctx).toFixed(1):0)+'%"></i><i class="an" style="width:'+
@@ -1480,7 +1482,7 @@ function monTiles(d,loaded,busy){
   if(rng&&rng.decode)speedSub+=" – "+(tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1));
   if(rng&&rng.prefill)preSub+=" – "+(tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0));
   var winV=t.since?tstr(t.since).slice(0,5):"–";
-  var winS=t.requests?(num(t.requests)+tt(" 请求"," reqs")):tt("引擎自报窗口起点","as the engine reports");
+  var winS=t.requests?(num(t.requests)+tt(" 请求"," reqs")):tt("窗口保留","rows kept");
   var by={},amax,sub2;
   TILES.forEach(function(m){
     var val;
@@ -1503,8 +1505,9 @@ function monTiles(d,loaded,busy){
   });
   by.ctx=ctxTile(d,loaded);
   by.cache=cacheTile(d);
-  by.ram=ramTile(d);
   by.win=modelTile("win",winV,winS,false);
+  by.sample=widePanel(rng);
+  by.ram=ramTile(d);
   var _sub=gpuSub(d);
   if(_sub&&by.gpu)by.gpu=by.gpu.replace(/<svg/, _sub+"<svg");
   return modelRow(d,loaded)+pcieHead(hw)+bandWall(by);
@@ -1516,10 +1519,11 @@ function monTilesPh(){
     by[m.key]='<div class="tile ph'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
       '<div class="val">–<small>'+m.unit+'</small></div><div class="sub">'+tt("载入后点亮","lights up once loaded")+'</div>'+flatSpark()+'</div>';
   });
-  by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
+  by.ctx='<div class="tile ph span2"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
-  by.win='<div class="tile ph"><div class="lab">'+MF_TT.win[0]+'</div><div class="val">–</div><div class="sub">'+tt("引擎自报窗口起点","as the engine reports")+'</div>' + flatSpark()+'</div>';
+  by.win=modelTile("win",'–',tt("载入后点亮","lights up once loaded"),true);
+  by.sample=widePanel(null);
   return modelRowPh()+bandWall(by);
 }
 function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}
@@ -1635,9 +1639,12 @@ function speedRange(rows){
   out.prefill=one(function(r){var fresh=(r.prompt_tokens||0)-(r.reused||0);return (r.prompt_ms>0&&fresh>0)?fresh/(r.prompt_ms/1000):null});
   return out
 }
-function widePanel(rr){
+function wideIn(rr){
   var n=(rr&&rr.decode&&rr.decode.n)?num(rr.decode.n):"–";
-  return "<div class=\"tile\"><div class=\"lab\">"+tt("样本","samples")+"</div><div class=\"val\">"+n+"</div><div class=\"sub\">"+tt("保留窗口 · 引擎自报上限","retained window")+"</div></div>"
+  return "<div class=\"lab\">"+tt("样本","samples")+"</div><div class=\"val\">"+n+"</div><div class=\"sub\">"+tt("保留窗口 · 引擎自报上限","retained window")+"</div>"
+}
+function widePanel(rr){
+  return '<div class="tile span2" id="mon-speed">'+wideIn(rr)+'</div>'
 }
 
 function fetchWide(){
@@ -1727,7 +1734,7 @@ function renderMonitor(){
     document.getElementById("mon-keycta").style.display=keyEl.value.trim()?"none":"";
     paintHealth(null,null,0);phTiles();paintQueue();paintCache();paintFacts();setTxt(strip,"");
     var sw0=document.getElementById("mon-speed");
-    if(sw0&&sw0._h!==""){sw0._h="";sw0.innerHTML=""}
+    if(sw0){var s0=wideIn(null);if(sw0._h!==s0){sw0._h=s0;sw0.innerHTML=s0}}
     var pr0='<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>';if(tb._h!==pr0){tb._h=pr0;tb.innerHTML=pr0}
     setTxt(hint,tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
     return;
@@ -1785,7 +1792,7 @@ function renderMonitor(){
     if(wb._v!==bb.label){wb._v=bb.label;wb.textContent=bb.label}
   }
   var swb=document.getElementById("mon-speed");
-  if(swb){var sh2=widePanel(rr);if(swb._h!==sh2){swb._h=sh2;swb.innerHTML=sh2}}
+  if(swb){var sh2=wideIn(rr);if(swb._h!==sh2){swb._h=sh2;swb.innerHTML=sh2}}
   paintHealth(d,hw,ramPct(d));
   paintQueue();
   paintCache();
