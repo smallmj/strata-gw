@@ -11,7 +11,13 @@ from urllib import request as urlrequest
 # the sim-kit protocol stamp in ONE release-day commit (T19), after the compat
 # canary reports the newest upstream tag diff-free. Advisory only: a newer
 # engine paints a yellow banner, it never blocks anything.
-TESTED_UP_TO = {"engine": "0.1.65", "strata": "v0.2.19"}
+# #28 moved the strata half to v0.2.23 on a static scan of that tag (four faces
+# diff-free, the drift was additive: a second preview family, two setup flags no
+# code here calls). The engine half stays 0.1.65 ON PURPOSE: an engine stamp is
+# the deployment box's own reported build, which lives in that box's
+# terminal/engine/BUILD.json - unreadable from this checkout, and an agent never
+# touches that box. No version is guessed here; it bumps off a box-reported line.
+TESTED_UP_TO = {"engine": "0.1.65", "strata": "v0.2.23"}
 
 # repo root (the directory holding strata-router.py; gw/ lives under it)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
