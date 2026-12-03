@@ -1470,9 +1470,18 @@ function monTiles(d,loaded,busy){
   var decodeV=(state==="generating")?lv.tok_s:(decodeAvg!=null?decodeAvg:(last?last.decode_tok_s:null));
   var prefillV=(lv.state&&lv.state!=="idle"&&lv.prefill_tok_s_mean!=null)?lv.prefill_tok_s_mean
               :(avgPrefill!=null?avgPrefill
-              :(last&&last.prompt_ms>0?Math.max(0,(last.prompt_tokens||0)-(last.reused||0))/(last.prompt_ms/1000):null));
-  var speedSub=state==="generating"?tt("当前 decode","current decode"):(decodeAvg!=null?tt("decode · 运行均值","decode · run mean"):(last?tt("上次请求","last req"):tt("等待首次","awaiting first")));
-  var preSub=state==="reading"?tt("当前 prefill","current prefill"):(avgPrefill!=null?tt("prefill · 运行均值","prefill · run mean"):(last?tt("上次请求","last req"):tt("等待首次","awaiting first")));
+              :preRate(last));
+  var meanDec=engMean(lv.tok_s_mean,1),meanPre=engMean(lv.prefill_tok_s_mean,1);
+  var speedSub=state==="generating"?tt("当前 decode","current decode")
+      :(meanDec!=null?tt("decode · 运行均值","decode · run mean")+" "+meanDec
+      :(decodeAvg!=null?tt("按窗口合计","from the window totals")
+      :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
+  if(state==="generating"&&meanDec!=null)speedSub+=" · "+tt("运行均值","run mean")+" "+meanDec;
+  var preSub=state==="reading"?tt("当前 prefill","current prefill")
+      :(meanPre!=null?tt("prefill · 运行均值","prefill · run mean")+" "+meanPre
+      :(avgPrefill!=null?tt("按窗口合计","from the window totals")
+      :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
+  if(state==="reading"&&meanPre!=null)preSub+=" · "+tt("运行均值","run mean")+" "+meanPre;
   function std(m,val,unit,sub,amax){
     return '<div class="tile'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
       '<div class="val">'+val+(unit?'<small>'+unit+'</small>':"")+'</div>'+
@@ -1558,8 +1567,7 @@ function monRows(d,limit){
     var f=FIN[r.finish]||["",r.finish||"–"];
     var hit=r.hit_rate==null?"–":((r.hit_rate*100).toFixed(1)+"%"+
       (r.pcie_share?(' <span style="color:var(--dim)">+'+(r.pcie_share*100).toFixed(1)+"% PCIe</span>"):""));
-    var fresh=Math.max(0,(r.prompt_tokens||0)-(r.reused||0));
-    var pr=(fresh>0&&r.prompt_ms>0)?fresh/(r.prompt_ms/1000):null;
+    var pr=preRate(r);
     rows.push('<tr><td>'+tstr(r.time)+'</td><td><span class="fin '+f[0]+'">'+f[1]+'</span></td>'+
       '<td>'+num(r.prompt_tokens)+'</td><td>'+num(r.reused)+'</td><td>'+num(r.output_tokens)+'</td>'+
       '<td>'+fnum(pr,0)+'</td><td>'+fnum(r.decode_tok_s,1)+'</td><td>'+hit+'</td><td>'+fnum(r.duration_s,1)+"s</td></tr>");
@@ -1628,6 +1636,23 @@ function speedRows(rows,win){
   for(i=ks.length>500?ks.length-500:0;i<ks.length;i++){out.push(m[ks[i]][1])}
   return out
 }
+/* the engine own per-request prefill figure: the prompt tokens it READ over
+   the time it spent reading them.  The engine states that very quotient twice:
+   its running prompt-progress line carries the fresh tokens/s (the cached
+   prefix is never read again), and its per-request summary prints the tokens
+   it read over its own prompt time.  prompt_read is that count when the engine
+   reports it; an older engine leaves it out and the fresh count is exactly
+   what it would have read.  The tile span and the request table share this one
+   formula, so the two can never disagree (ADR-0002). */
+function preRate(r){
+  if(!r||!(r.prompt_ms>0))return null;
+  var n=(r.prompt_read!=null)?r.prompt_read:((r.prompt_tokens||0)-(r.reused||0));
+  return n>0?n/(r.prompt_ms/1000):null
+}
+/* An engine mean, as the engine states it: no field means no figure and no
+   claim of a mean. */
+function engMean(v,d2){return (v!=null&&!isNaN(v)&&v>0)?fnum(v,d2):null}
+
 function speedRange(rows){
   var out={};
   function one(get){
@@ -1636,7 +1661,7 @@ function speedRange(rows){
     return v.length?{min:Math.min.apply(null,v),max:Math.max.apply(null,v),n:v.length}:null
   }
   out.decode=one(function(r){return r.decode_tok_s});
-  out.prefill=one(function(r){var fresh=(r.prompt_tokens||0)-(r.reused||0);return (r.prompt_ms>0&&fresh>0)?fresh/(r.prompt_ms/1000):null});
+  out.prefill=one(preRate);
   return out
 }
 function wideIn(rr){
