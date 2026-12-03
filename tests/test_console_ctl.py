@@ -1604,7 +1604,7 @@ _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
            "modelTile", "modelRow", "modelRowPh",
            "mergedRows", "speedRows", "speedRange", "widePanel", "wideIn",
-           "showAllBtn",
+           "showAllBtn", "speedWindow", "speedAgg", "monLimit",
            "hwSample", "hwAverages", "busyPanel",
            "gpuSub", "pcieWeak", "pcieHead")
 _pb = {}
@@ -1671,8 +1671,8 @@ ok("16:00" in _rows and 'class="fin len"' in _rows and 'class="fin stop"' in _ro
 _pn_eq("monRows", [_hsparse, 12], "sparse", "mon-tb")
 _pn_eq("monRows", [_hbusy, 12], "busy", "mon-tb", lang="en")
 _hint = _pn_eq("monRowsHint", [_hbusy, 12], "busy", "mon-hint")
-ok("留存 44 条" in _hint and "最近 12" in _hint,
-   "P4i the run-window note states the count the engine itself keeps")
+ok("留存 44 条" in _hint and "最近 3 条" in _hint,
+   "P4i the run-window note states the count the engine keeps AND the rows this face really has")
 _pn_eq("monRowsHint", [_hsparse, 12], "sparse", "mon-hint")
 _tot = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip")
 ok("11月24日 10:26" in _tot and "<b>12</b> 次请求" in _tot and "<b>19,000</b>" in _tot,
@@ -1706,7 +1706,7 @@ ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
 _psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
          + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
          + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
-_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("运行均值","run mean"),("按窗口合计","from the window totals"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("窗口保留","rows kept"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
+_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("运行均值","run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · the table shows the newest "),(" 条 · 表内显示全部取回的 "," rows · the table shows every row in hand: "),(" 条",""),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("窗口保留","rows kept"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1731,13 +1731,13 @@ _mtr = _ph.panel(js, "monTiles", [_hoff, True, {}])[0] or " "
 ok("运行均值 2110" in _mtr and _mtr.count("运行均值") == 1 and "上次请求" in _mtr,
    "P6d-3 the reading face names the one mean the engine reports and claims no other")
 _mtp = _ph.panel(js, "monTiles", [_hsparse, True, {}])[0] or " "
-ok("运行均值" not in _mtp and "按窗口合计" not in _mtp,
-   "P6d-4 a live with no *_mean fields claims no mean at all")
+ok("运行均值" not in _mtp and "最低" not in _mtp and "按窗口合计" not in _mtp,
+   "P6d-4 a live with no *_mean fields claims no mean, prints no span, no bare label")
 _idle = dict(_hbusy, live=dict(_hbusy["live"], state="idle", tok_s=None, tok_s_mean=None, prefill_tok_s_mean=None))
 _mtidle = _ph.panel(js, "monTiles", [_idle, True, {}])[0] or " "
-ok("运行均值" not in _mtidle and ">41.6<small>tok/s</small>" in _mtidle
-   and "按窗口合计" in _mtidle and "1980.4" not in _mtidle,
-   "P6d-5 the idle face names its window average (18400 tok / 442 s = 41.6 t/s), never a mean it has no field for")
+ok("运行均值" not in _mtidle and ">41.8<small>tok/s</small>" in _mtidle
+   and "按窗口合计" not in _mtidle and "463" not in _mtidle and "1980.4" not in _mtidle,
+   "P6d-5 the idle face aggregates its own rows (41.8 t/s over the retained rows), never the whole-window total nor a mean it has no field for")
 ok("ctxwin" not in _mr and "perreq" not in _mr and "by.reuse=" not in js
    and ">41.6 t/s<" not in _mr and ">463 t/s<" not in _mr and ">3.4K" not in _mr,
    "P6d nothing on the board says the window, the reuse share or an average twice")
@@ -1750,6 +1750,96 @@ ok("v0.1.40" in _mrs and "262.1K" not in _mrs and "262.1K" not in _mt,
 _mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
 ok(_mrp.count(">" + _DASH + "<") >= 2 and "载入后点亮" in _mrp,
    "P6g the pre-load face carries the same two card cells, every figure quiet")
+# K45 (defect 1, the owner rule): one definition end to end on a speed card. The
+# printed value IS the aggregate over the very rows the printed 最低/最高 walk, so
+# it can never land outside the figures beside it - the property read by eye.
+def _k45_cards(markup):
+    """the two speed cards as {label: (printed value, printed min, printed max, sub)}"""
+    out = {}
+    for _m in re.finditer('<div class="lab">(解码速度|预填速度)</div>.*?'
+                          '<div class="val">(.*?)</div><div class="sub">(.*?)</div>',
+                          markup, re.S):
+        def _fig(txt, pat):
+            _r = re.search(pat, txt)
+            return None if not _r else float(_r.group(1).replace(",", ""))
+        out[_m.group(1)] = (_fig(_m.group(2), r"(-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _fig(_m.group(3), r"最低 (-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _fig(_m.group(3), r"最高 (-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _m.group(3))
+    return out
+
+
+def _k45_outside(cards, eps):
+    """a value outside its own span, allowing for the rounding that card does"""
+    bad = {}
+    for _lab, (_v, _lo, _hi, _sub) in cards.items():
+        if _v is None or _lo is None or _hi is None:
+            continue
+        if _v + eps[_lab] < _lo or _v - eps[_lab] > _hi:
+            bad[_lab] = (_v, _lo, _hi)
+    return bad
+
+
+_K45_EPS = {"解码速度": 0.05, "预填速度": 0.5}
+_k45b = _k45_cards(_mt)
+_k45i = _k45_cards(_mtidle)
+ok(not _k45_outside(_k45b, _K45_EPS),
+   "K45a the busy card value lies between the 最低 and 最高 beside it: %s" % _k45b)
+ok(not _k45_outside(_k45i, _K45_EPS),
+   "K45b the no-mean face keeps the same invariant: %s" % _k45i)
+# the aggregate recomputed here, over the rows the span walks: arithmetic over the
+# engine own fields (prompt_read / prompt_ms, decode_tok_s / decode_ms), never a
+# second reading of the same window (ADR-0002).
+_k45_rows = [r for r in _hbusy["requests"] if r.get("prompt_ms")]
+_k45_pre = (sum(r["prompt_read"] if r.get("prompt_read") is not None
+                else r["prompt_tokens"] - r["reused"] for r in _k45_rows)
+            / (sum(r["prompt_ms"] for r in _k45_rows) / 1000.0))
+_k45_dec = (sum(r["decode_tok_s"] * r["decode_ms"] for r in _k45_rows)
+            / sum(r["decode_ms"] for r in _k45_rows))
+_k45ag = _ph.panel(js, "speedAgg", [_hbusy["requests"]])[0]
+ok(abs(_k45ag["prefill"] - _k45_pre) < 1e-6 and abs(_k45ag["decode"] - _k45_dec) < 1e-6,
+   "K45c the aggregate is read-tokens over the engine prompt_ms (%.2f t/s) and the same "
+   "weighing over decode_ms (%.2f t/s)" % (_k45_pre, _k45_dec))
+ok(_k45i["预填速度"][0] == round(_k45_pre)
+   and _k45i["解码速度"][0] == round(_k45_dec * 10) / 10.0,
+   "K45d the tile value IS that aggregate over the same rows: %.0f prefill, %.1f decode"
+   % (_k45_pre, _k45_dec))
+
+# K46 (defect 2): a phrase in the sub-line never ships without its number.
+ok("按窗口合计" not in js and "from the window totals" not in js,
+   "K46a the label that carried no figure is out of the source for good")
+ok(_k45b["解码速度"][3] == "当前 decode · 运行均值 40.2 – 最低 41.6 – 最高 45.7"
+   and _k45b["预填速度"][3] == "prefill · 运行均值 1980.4 – 最低 984 – 最高 2042",
+   "K46b the busy subs name every figure they print: %r / %r"
+   % (_k45b["解码速度"][3], _k45b["预填速度"][3]))
+ok(_k45i["解码速度"][3] == "最低 41.6 – 最高 45.7"
+   and _k45i["预填速度"][3] == "最低 984 – 最高 2042",
+   "K46c the no-mean subs hold no bare label, only the span they can figure: %r / %r"
+   % (_k45i["解码速度"][3], _k45i["预填速度"][3]))
+ok(_k45_cards(_mtsp)["解码速度"][3] == "等待首次"
+   and _k45_cards(_mtsp)["预填速度"][3] == "等待首次",
+   "K46d with nothing measured the sub states the state, never a phrase over a dash")
+# a face the aggregate cannot weigh: the engine rated the rows but never stated
+# their seconds, so the newest row own figure has to stand on its own.
+_nfw = dict(_hbusy,
+            live=dict(_hbusy["live"], state="idle", tok_s=None, tok_s_mean=None,
+                      prefill_tok_s_mean=None),
+            requests=[{"id": 92, "gen": 3, "time": 1764000200.0, "finish": "cancel",
+                       "prompt_tokens": 100, "reused": 0, "output_tokens": 30,
+                       "decode_ms": None, "decode_tok_s": 60.0, "duration_s": 1.0,
+                       "hit_rate": None},
+                      {"id": 93, "gen": 3, "time": 1764000100.0, "finish": "cancel",
+                       "prompt_tokens": 80, "reused": 0, "output_tokens": 20,
+                       "decode_ms": None, "decode_tok_s": 30.0, "duration_s": 1.0,
+                       "hit_rate": None}],
+            totals={"requests": 2, "prompt_tokens": 180, "reused": 0, "output_tokens": 50,
+                    "prompt_ms": 0.0, "decode_ms": 0.0, "since": 1763980000.0})
+_k45n = _k45_cards(_ph.panel(js, "monTiles", [_nfw, True, {}])[0] or " ")
+ok(_k45n["解码速度"][0] == 60.0 and _k45n["解码速度"][3] == "最低 30 – 最高 60",
+   "K45e an unweighable window falls back to the newest row own figure, beside its own span: %r"
+   % (_k45n["解码速度"],))
+ok(not _k45_outside(_k45n, _K45_EPS),
+   "K45f the value-in-span invariant holds on that face too: %s" % _k45n)
 ok('grid-template-columns:repeat(4,minmax(0,1fr))' in css and 'gap:14px' in css
    and 'grid-template-columns:repeat(2,minmax(0,1fr))' in css,
    "K43a the wall is a fixed 4-up grid (2-up narrow) with one gap rhythm")
@@ -1864,8 +1954,8 @@ _tb_old = (_pre4.get("busy|zh") or {}).get("mon-tb") or ""
 ok(_tb_new.count("<tr>") == _tb_old.count("<tr>") == 3,
    "W1 the busy face has fewer requests than either cap, so the table itself did not grow")
 _hint_new = (_gold.get("busy|zh") or {}).get("mon-hint") or ""
-ok("44" in _hint_new and "12" in _hint_new and "10" not in _hint_new,
-   "W2 the hint states the engine kept 44 and the board shows the newest 12")
+ok("44" in _hint_new and "最近 3 条" in _hint_new and "最近 12 条" not in _hint_new,
+   "W2 the hint states the engine kept 44 and the 3 rows this face really has in hand")
 _mr3 = _ph.panel(js, "mergedRows", [_hbusy, _hbusy["requests"]])[0]
 ok(len(_mr3) == 3, "W3a no widened pull: the merged set is exactly the payload rows")
 _wide3 = [dict(_hbusy["requests"][0]),
@@ -1885,6 +1975,28 @@ ok(_bb2["open"] and "只看最近" in _bb2["label"], "W0b the open face reads sh
 _bb3 = _ph.panel(js, "showAllBtn", [dict(_hbusy, requests_kept=3), True, 12])[0]
 ok(not _bb3["visible"] and not _bb3["open"] and "(" not in _bb3["label"],
    "W0c a small window hides the toggle: the board never invents a count")
+# W0d/W0e (defect 3): the run-window toggle is a real control - the open face
+# renders every kept row, the collapsed face the newest dozen, and the note under
+# the table says which face the reader is looking at.
+_w20 = [{"id": 300 + _i, "gen": 3, "time": 1764000300.0 + _i, "finish": "stop",
+         "prompt_tokens": 500, "reused": 100, "prompt_read": 400, "prompt_total": 500,
+         "output_tokens": 50, "prompt_ms": 200.0, "decode_ms": 1000.0,
+         "decode_tok_s": 50.0, "duration_s": 1.2, "hit_rate": 0.2} for _i in range(20)]
+_d20 = dict(_hbusy, requests=_w20, requests_kept=20)
+_w0lim = _ph.panel(js, "monLimit", [_d20, False, _w20])[0]
+_w0open = _ph.panel(js, "monLimit", [_d20, True, _w20])[0]
+_w0r1 = (_ph.panel(js, "monRows", [_d20, _w0lim])[0] or "").count("<tr>")
+_w0r2 = (_ph.panel(js, "monRows", [_d20, _w0open])[0] or "").count("<tr>")
+ok(_w0lim == 12 and _w0open == 20 and _w0r1 == 12 and _w0r2 == 20 and _w0r2 != _w0r1,
+   "W0d the toggle moves the table: 20 kept rows land as %d collapsed, %d open"
+   % (_w0r1, _w0r2))
+_w0h1 = _ph.panel(js, "monRowsHint", [_d20, _w0lim, False])[0]
+_w0h2 = _ph.panel(js, "monRowsHint", [_d20, _w0open, True])[0]
+ok("最近 12 条" in _w0h1 and "全部取回的 20 条" in _w0h2 and _w0h1 != _w0h2,
+   "W0e the note states which face is showing: %r vs %r" % (_w0h1, _w0h2))
+ok(_ph.panel(js, "monRows", [_d20, _w0open])[0].count("<tr>")
+   == (_gold.get("busy|zh") or {}).get("mon-tb", "").count("<tr>") + 17,
+   "W0f the open face really carries the rows the collapsed one hides")
 _sr = _ph.panel(js, "speedRange", [_hbusy["requests"]])[0]
 ok(abs(_sr["decode"]["min"] - 41.6) < 0.05 and abs(_sr["decode"]["max"] - 45.7) < 0.05
    and _sr["decode"]["n"] == 3,

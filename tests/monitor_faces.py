@@ -14,7 +14,10 @@ and the fixture keeps cache timestamps older than two hours, which formats as
 the engine's own clock time, not an age).
 """
 
-# a busy engine: generating now, three retained requests, all fields reported
+# a busy engine: generating now, three retained requests, all fields reported.
+# Request rows carry prompt_total AND prompt_read as the engine states them - the
+# prompt tokens it actually read - so the board's prefill figure is that count,
+# not the tokens the engine would have read without the cache.
 _BUSY = {
     "engine": {"model": "stub:aaa-m1", "max_context": 262144, "version": "0.1.56",
                "expert_slots": 7711, "expert_cache_mib": 14451, "kv": "kv0",
@@ -27,14 +30,17 @@ _BUSY = {
              "prefill_tok_s_mean": 1980.4},
     "requests": [
         {"id": 71, "gen": 3, "time": 1764000000.0, "finish": "stop", "prompt_tokens": 6100,
+         "prompt_total": 6100, "prompt_read": 3050,
          "reused": 3050, "output_tokens": 812, "prompt_ms": 3100.0,
          "decode_ms": 19500.0, "decode_tok_s": 41.6, "duration_s": 22.6,
          "hit_rate": 0.912, "pcie_share": 0.084},
         {"id": 70, "gen": 3, "time": 1763996400.0, "finish": "length", "prompt_tokens": 980,
+         "prompt_total": 980, "prompt_read": 980,
          "reused": 0, "output_tokens": 4096, "prompt_ms": 480.0,
          "decode_ms": 98000.0, "decode_tok_s": 41.8, "duration_s": 98.5,
          "hit_rate": None},
         {"id": 69, "gen": 3, "time": 1763992800.0, "finish": "cancel", "prompt_tokens": 1204,
+         "prompt_total": 1204, "prompt_read": 180,
          "reused": 1024, "output_tokens": 64, "prompt_ms": 90.0,
          "decode_ms": 1400.0, "decode_tok_s": 45.7, "duration_s": 1.6,
          "hit_rate": 0.5}],
@@ -97,6 +103,7 @@ _READING = {
                         "generated": 0, "elapsed_s": 5.0},
                        {"slot": 1, "state": "idle", "held_tokens": 4096}]},
     "requests": [{"id": 81, "gen": 4, "time": 1764000100.0, "finish": "error", "prompt_tokens": 24576,
+                  "prompt_total": 24576, "prompt_read": 24576,
                   "reused": 0, "output_tokens": 0, "prompt_ms": 12000.0,
                   "decode_ms": 0.0, "decode_tok_s": None, "duration_s": 12.0}],
     "requests_kept": 12,

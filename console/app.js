@@ -184,7 +184,9 @@ document.getElementById("save").onclick=function(){
 };
 document.getElementById("mon-keycta").onclick=function(){openSettings(true)};
 /* the run window's toggle (T4): one on-demand widened pull per totals window;
-   the button itself is drawn/hidden by renderMonitor from the engine's kept count */
+   the button itself is drawn/hidden by renderMonitor from the engine's kept count.
+   The click moves BOTH faces of the table: monLimit widens the row cap to the
+   engine kept count and monRowsHint re-states which face the reader is on. */
 document.getElementById("mon-showall").onclick=function(){
   SHOWALL=!SHOWALL;
   var t=(mon.data&&mon.data.totals)||{};
@@ -1454,9 +1456,12 @@ function ramTile(d){
     '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
 }
 /* the tile grid: nine measured tiles + the two band-bar tiles, band rows out */
-function wideRanges(d){
-  var wr=mergedRows(d,_wide&&_wide.requests);
-  return speedRange(speedRows(wr,_widewin))
+/* the ONE row window the speed tiles read: merged rows, engine order, inside the
+   declared window. The tile value and the printed span come out of this single
+   computation, so a value can never be aggregated over other rows than the ones
+   that bracket it on the same card. */
+function speedWindow(d){
+  return speedRows(mergedRows(d,_wide&&_wide.requests),_widewin)
 }
 
 function monTiles(d,loaded,busy){
@@ -1464,22 +1469,29 @@ function monTiles(d,loaded,busy){
       h=(d&&d.history)||{},t=(d&&d.totals)||{};
   var requests=(d&&d.requests)||[],last=requests[0]||null;
   var state=monState(d,loaded);
-  var decodeAvg=(t.decode_ms&&t.output_tokens)?t.output_tokens/(t.decode_ms/1000):null;
-  var readTok=(t.prompt_tokens||0)-(t.reused||0);
-  var avgPrefill=(t.prompt_ms>0&&readTok>0)?readTok/(t.prompt_ms/1000):null;
-  var decodeV=(state==="generating")?lv.tok_s:(decodeAvg!=null?decodeAvg:(last?last.decode_tok_s:null));
-  var prefillV=(lv.state&&lv.state!=="idle"&&lv.prefill_tok_s_mean!=null)?lv.prefill_tok_s_mean
-              :(avgPrefill!=null?avgPrefill
-              :preRate(last));
+  /* one definition end to end: the value IS the aggregate over the very rows the
+     span below walks, so it can never fall outside the numbers printed beside it.
+     The engine own live mean replaces it only while a request is running, and
+     only because that mean is the engine figure for that same measure. */
+  var sw=speedWindow(d),rng=speedRange(sw),agg=speedAgg(sw);
+  /* one row can rate without the engine stating the seconds it took: then there
+     is no weighing to do and the newest row's own figure stands, always inside
+     the span because that row is one of the rows the span walks. */
+  var decodeAgg=(agg.decode!=null?agg.decode:(last?last.decode_tok_s:null));
+  var prefillAgg=(agg.prefill!=null?agg.prefill:preRate(last));
+  var decodeV=(state==="generating")?lv.tok_s:decodeAgg;
+  var prefillV=(lv.state&&lv.state!=="idle"&&lv.prefill_tok_s_mean!=null)?lv.prefill_tok_s_mean:prefillAgg;
   var meanDec=engMean(lv.tok_s_mean,1),meanPre=engMean(lv.prefill_tok_s_mean,1);
+  /* and no sub-line phrase ever stands without its figure: with no engine mean
+     the card says nothing beyond the span it really can print. */
   var speedSub=state==="generating"?tt("当前 decode","current decode")
       :(meanDec!=null?tt("decode · 运行均值","decode · run mean")+" "+meanDec
-      :(decodeAvg!=null?tt("按窗口合计","from the window totals")
+      :(decodeAgg!=null?""
       :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
   if(state==="generating"&&meanDec!=null)speedSub+=" · "+tt("运行均值","run mean")+" "+meanDec;
   var preSub=state==="reading"?tt("当前 prefill","current prefill")
       :(meanPre!=null?tt("prefill · 运行均值","prefill · run mean")+" "+meanPre
-      :(avgPrefill!=null?tt("按窗口合计","from the window totals")
+      :(prefillAgg!=null?""
       :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
   if(state==="reading"&&meanPre!=null)preSub+=" · "+tt("运行均值","run mean")+" "+meanPre;
   function std(m,val,unit,sub,amax){
@@ -1487,9 +1499,8 @@ function monTiles(d,loaded,busy){
       '<div class="val">'+val+(unit?'<small>'+unit+'</small>':"")+'</div>'+
       '<div class="sub">'+(sub||"")+'</div>'+spark(h[m.series],amax)+'</div>';
   }
-  var rng=wideRanges(d);
-  if(rng&&rng.decode)speedSub+=" – "+(tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1));
-  if(rng&&rng.prefill)preSub+=" – "+(tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0));
+  if(rng&&rng.decode)speedSub+=(speedSub?" – ":"")+tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1);
+  if(rng&&rng.prefill)preSub+=(preSub?" – ":"")+tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0);
   var winV=t.since?tstr(t.since).slice(0,5):"–";
   var winS=t.requests?(num(t.requests)+tt(" 请求"," reqs")):tt("窗口保留","rows kept");
   var by={},amax,sub2;
@@ -1554,7 +1565,7 @@ function monTotals(d){
   return sh;
 }
 /* the request table: the newest rows of the engine's Run window, verbatim.
-   limit = the rows the table shows (TROWS); "show all" arrives with #28. */
+   limit = the rows this face shows: TROWS collapsed, every kept row open. */
 function monRows(d,limit){
   var requests=(d&&d.requests)||[];
   var rows=[];
@@ -1574,11 +1585,23 @@ function monRows(d,limit){
   }
   return rows.join("");
 }
-/* the note under the table: the engine states how many rows it keeps; the
-   table says how many it shows. */
-function monRowsHint(d,limit){
-  var requests=(d&&d.requests)||[];
-  return (d.requests_kept>limit)?(tt("留存 ","kept ")+d.requests_kept+tt(" 条 · 表内显示最近 "," rows · table shows the latest ")+limit+tt(" 条"," rows")):(requests.length?"":tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
+/* the note under the table: the engine states how many rows it keeps, the note
+   states how many THIS face shows and which face it is - a toggle that changes
+   the note as well as the rows. */
+function monRowsHint(d,limit,open){
+  var requests=(d&&d.requests)||[],kept=(d&&d.requests_kept)||0;
+  var shown=Math.min(limit,requests.length);
+  if(!requests.length)return tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start");
+  if(open&&kept)return tt("留存 ","kept ")+kept+tt(" 条 · 表内显示全部取回的 "," rows · the table shows every row in hand: ")+shown+tt(" 条","");
+  if(kept>shown)return tt("留存 ","kept ")+kept+tt(" 条 · 表内显示最近 "," rows · the table shows the newest ")+shown+tt(" 条","");
+  return "";
+}
+/* the table limit itself: collapsed is the newest TROWS; open shows every row
+   the engine keeps, and once the widened pull is home that is all of them.
+   Nothing is invented: the cap is the engine's own requests_kept. */
+function monLimit(d,open,rows){
+  var kept=(d&&d.requests_kept)||0,have=(rows||[]).length;
+  return open?Math.max(TROWS,kept,have):TROWS
 }
 var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit")],cancel:["stop",tt("已停止","stopped")],disconnect:["stop",tt("已断开","gone")],error:["err",tt("错误","error")],timeout:["stop",tt("超时","timeout")]};
 var TROWS=12; /* one dozen by default; the engine says how many it keeps (W2) */
@@ -1663,6 +1686,24 @@ function speedRange(rows){
   out.decode=one(function(r){return r.decode_tok_s});
   out.prefill=one(preRate);
   return out
+}
+/* the aggregate of those same rows: each row rate weighed by the milliseconds
+   the engine says it spent producing it. prompt_read over prompt_ms and
+   decode_tok_s over decode_ms are the engine own quotients, so a value built
+   from them is a mean of the rows above it - and a mean of rows is always
+   between their min and max. */
+function speedAgg(rows){
+  function one(get,ms){
+    var s=0,w=0;
+    (rows||[]).forEach(function(r){
+      var x=get(r),k=r?ms(r):null;
+      if(x==null||isNaN(x)||x<=0||k==null||isNaN(k)||k<=0)return;
+      s+=x*k;w+=k;
+    });
+    return w>0?s/w:null
+  }
+  return {prefill:one(preRate,function(r){return r.prompt_ms}),
+          decode:one(function(r){return r.decode_tok_s},function(r){return r.decode_ms})}
 }
 function wideIn(rr){
   var n=(rr&&rr.decode&&rr.decode.n)?num(rr.decode.n):"–";
@@ -1805,10 +1846,11 @@ function renderMonitor(){
   var sh=monTotals(d);
   if(d.totals&&d.totals.requests){if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}}
   else setTxt(strip,sh);
-  var wr=mergedRows(d,_wide&&_wide.requests),sw=speedRows(wr,_widewin),rr=speedRange(sw);
-  var rh=monRows({requests:wr,requests_kept:(d&&d.requests_kept)||0,hardware:d&&d.hardware},TROWS);
+  var wr=mergedRows(d,_wide&&_wide.requests),sw=speedWindow(d),rr=speedRange(sw);
+  var tl=monLimit(d,SHOWALL,wr);
+  var rh=monRows({requests:wr,requests_kept:(d&&d.requests_kept)||0,hardware:d&&d.hardware},tl);
   if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
-  setTxt(hint,monRowsHint({requests:wr,requests_kept:(d&&d.requests_kept)||0},TROWS));
+  setTxt(hint,monRowsHint({requests:wr,requests_kept:(d&&d.requests_kept)||0},tl,SHOWALL));
   var wb=document.getElementById("mon-showall");
   if(wb){
     var bb=showAllBtn(d,SHOWALL);
