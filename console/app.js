@@ -1430,7 +1430,7 @@ function ctxTile(d,loaded){
     {k:"answer",cls:"an",now:"answer",lab:tt("生成中","answer")},
     {k:"free",cls:"fr",now:null,lab:tt("余量","free")}
   ];
-  return '<div class="tile"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
+  return '<div class="tile ctxwrap"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
     Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
     (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):"' + DASH + '") + '</div>' +
     '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+

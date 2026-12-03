@@ -1880,6 +1880,14 @@ ok("class=\"monwrap\"" in html
    and ".monwrap .reqwrap{grid-column:2" in css
    and ".monwrap #mon-hint{grid-column:2" in css,
    "K41b the board is one column, the request table and its note the other, at >=1080px")
+# K42 (#35 first step): the captured faces can be rendered into a real styled
+# page, which is what makes a browser check possible at all.
+ok(os.path.isfile(os.path.join(ROOT, "tests", 
+   "render_monitor_sample.py"))
+   and os.path.isfile(os.path.join(ROOT, "docs", "monitor-sample.html")),
+   "K42a faces render into a real styled page - the route to a visual check")
+ok("ctxwrap" in js and "padding-bottom:34px" in css,
+   "K42b the ctx tile reserves its own room - the sparkline cannot paint over it")
 # T6 the context tile is one bar in four parts, and a part never invented.
 _cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
 ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,

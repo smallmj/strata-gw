@@ -443,6 +443,7 @@ html[data-theme=light] .acts .load{color:#fff}
 .ctx-leg .k{width:7px;height:7px;border-radius:2px;background:var(--na)}
 .ctx-leg .k.reuse{background:var(--s)}.ctx-leg .k.rd{background:var(--read)}.ctx-leg .k.an{background:var(--q)}
 .ctx-leg em{font-style:normal;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.tile.ctxwrap{padding-bottom:34px}
 #mon-strip{margin:14px 2px 0;font-size:.75rem;color:var(--muted);line-height:1.7;min-height:3.4em}
 #mon-strip b{color:var(--fg);font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .reqwrap{border:1px solid var(--line);border-radius:16px;background:var(--card);backdrop-filter:blur(10px);
