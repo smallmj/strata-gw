@@ -1260,8 +1260,7 @@ function bandWall(by){
 }
 var MF_TT={
   name:[tt("模型名","model"),""],ctxwin:[tt("上下文窗口","context window"),""],
-  engver:[tt("引擎版本","engine version"),""],decavg:[tt("解码 运行均值","decode run avg"),""],
-  preavg:[tt("预填 运行均值","prefill run avg"),""],perreq:[tt("每次请求","per request"),""],
+  engver:[tt("引擎版本","engine version"),""],perreq:[tt("每次请求","per request"),""],
   reuse:[tt("前缀复用","prefix reuse"),""],win:[tt("统计窗口","run window"),""]
 };
 var MFLOWS=[
