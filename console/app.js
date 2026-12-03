@@ -1266,7 +1266,7 @@ var MF_TT={
 };
 var MFLOWS=[
   {label:tt("模型","model"),keys:["name","ctxwin","engver"]},
-  {label:tt("运行统计","run stats"),keys:["decavg","preavg","perreq","reuse","win"]}
+  {label:tt("运行统计","run stats"),keys:["perreq","reuse","win"]}
 ];
 function flowBox(g,by){
   var t="";g.keys.forEach(function(k){t+=by[k]});
@@ -1294,8 +1294,6 @@ function modelRow(d,loaded){
   by.name=modelTile("name",(loaded!==false&&eng.model)?esc(eng.model):"–",st.gpu_name?esc(st.gpu_name):"",false);
   by.ctxwin=modelTile("ctxwin",win,winSub,false);
   by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
-  by.decavg=modelTile("decavg",decAvg,tt("生成 token / 解码时长","generated tok over decode time"),false);
-  by.preavg=modelTile("preavg",preAvg,tt("只数真正读入的 token","tokens actually read"),false);
   by.perreq=modelTile("perreq",perreq,tt("每次请求的平均进出","mean in/out per request"),false);
   by.reuse=modelTile("reuse",reuse,tt("prompt 中来自复用的比例","of prompt tokens reused"),false);
   by.win=modelTile("win",winSince,winN,false);
@@ -1457,6 +1455,11 @@ function ramTile(d){
     '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
 }
 /* the tile grid: nine measured tiles + the two band-bar tiles, band rows out */
+function wideRanges(d){
+  var wr=mergedRows(d,_wide&&_wide.requests);
+  return speedRange(speedRows(wr,_widewin))
+}
+
 function monTiles(d,loaded,busy){
   var eng=(d&&d.engine)||{},lv=(d&&d.live)||{},hw=(d&&d.hardware)||{},st=(d&&d.hardware_static)||{},
       h=(d&&d.history)||{},t=(d&&d.totals)||{};
@@ -1476,6 +1479,9 @@ function monTiles(d,loaded,busy){
       '<div class="val">'+val+(unit?'<small>'+unit+'</small>':"")+'</div>'+
       '<div class="sub">'+(sub||"")+'</div>'+spark(h[m.series],amax)+'</div>';
   }
+  var rng=wideRanges(d);
+  if(rng&&rng.decode)speedSub+=" – "+(tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1));
+  if(rng&&rng.prefill)preSub+=" – "+(tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0));
   var by={},amax,sub2;
   TILES.forEach(function(m){
     var val;
@@ -1633,10 +1639,6 @@ function widePanel(rr){
     return x?(fnum(x.min,d)+" – "+fnum(x.max,d)+unit):"";
   }
   var h="";
-  h+='<div class="stat na" title="'+esc(tt("保留窗口内最慢/最快的解码速度（派生）","slowest/fastest decode in the retained window (derived)"))+'">'+
-     '<span class="k">'+tt("解码 最低·最高","decode min·max")+'</span><b>'+(one(rr&&rr.decode,1,"")||"–")+'</b></div>';
-  h+='<div class="stat na" title="'+esc(tt("保留窗口内最慢/最快的预填速度（派生）","slowest/fastest prefill in the retained window (derived)"))+'">'+
-     '<span class="k">'+tt("预填 最低·最高","prefill min·max")+'</span><b>'+(one(rr&&rr.prefill,0,"")||"–")+'</b></div>';
   h+='<div class="stat na"><span class="k">'+tt("样本","samples")+'</span><b>'+
      (rr&&rr.decode&&rr.decode.n?num(rr.decode.n):"–")+'</b><span class="s">'+
      tt("保留窗口 · 引擎自报上限","retained window · engine-capped")+'</span></div>';
