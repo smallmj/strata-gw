@@ -1,4 +1,9 @@
-# protocol face: Strata v0.2.16 / engine 0.1.62 (pinned 2026-11-19);
+# protocol face: Strata v0.2.23 (compat stamp #28, 2026-12-03) against the ceiling this
+# repo has tested, engine 0.1.65 - and the engine half is that ceiling, NOT a kit
+# re-check: it moves only when the deploy box reports its own BUILD.json version.
+# The fixture was authored at the v0.2.16 face and did not move for v0.2.23: the
+# .19 -> .23 drift was additive (a second preview family, two setup flags gw never
+# calls), and the fourteen pinned route literals are still what this kit answers.
 # SIM_STRATA_FACES=new also answers the newer monitor shapes (kit contract face).
 """sim-strata serve/server.py - the FAKE engine, spoken to by the gateway.
 
