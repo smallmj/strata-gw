@@ -1239,11 +1239,12 @@ var TILES=[
   {key:"disk",label:tt("磁盘读取","disk read"),unit:"MB/s",series:"disk_read_mb"}
 ];
 var BANDS=[
-  {label:tt("推理速度","inference"),keys:["decode","prefill","ctx"]},
-  {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","temp","power","pcie"]},
-  {label:tt("主机","host"),keys:["cpu","ram","disk"]},
-  {label:tt("专家缓存","expert cache"),keys:["cache"]}
+  {label:tt("推理速度","inference"),keys:["decode","prefill","ctx","win"]},
+  {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","power","cache"]},
+  {label:tt("主机","host"),keys:["cpu","ram","pcie","disk"]},
 ];
+
+
 /* One wall, in the order the engine's own monitor page reads: speeds, the GPU,
    the host, the expert cache. The four band groups are retired as GROUPING - no
    header lines, no dividers, no proportional splits - but each band keeps its
@@ -1423,7 +1424,7 @@ function ctxTile(d,loaded){
     {k:"answer",cls:"an",now:"answer",lab:tt("生成中","answer")},
     {k:"free",cls:"fr",now:null,lab:tt("余量","free")}
   ];
-  return '<div class="tile ctxwrap"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
+  return '<div class="tile ctxwrap span4"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
     Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
     (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):"' + DASH + '") + '</div>' +
     '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+
@@ -1477,6 +1478,8 @@ function monTiles(d,loaded,busy){
   var rng=wideRanges(d);
   if(rng&&rng.decode)speedSub+=" – "+(tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1));
   if(rng&&rng.prefill)preSub+=" – "+(tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0));
+  var winV=t.since?tstr(t.since).slice(0,5):"–";
+  var winS=t.requests?(num(t.requests)+tt(" 请求"," reqs")):tt("引擎自报窗口起点","as the engine reports");
   var by={},amax,sub2;
   TILES.forEach(function(m){
     var val;
@@ -1500,6 +1503,7 @@ function monTiles(d,loaded,busy){
   by.ctx=ctxTile(d,loaded);
   by.cache=cacheTile(d);
   by.ram=ramTile(d);
+  by.win=modelTile("win",winV,winS,false);
   var _sub=gpuSub(d);
   if(_sub&&by.gpu)by.gpu=by.gpu.replace(/<svg/, _sub+"<svg");
   return modelRow(d,loaded)+pcieHead(hw)+bandWall(by);
@@ -1514,6 +1518,7 @@ function monTilesPh(){
   by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
+  by.win='<div class="tile ph"><div class="lab">'+MF_TT.win[0]+'</div><div class="val">–</div><div class="sub">'+tt("引擎自报窗口起点","as the engine reports")+'</div>' + flatSpark()+'</div>';
   return modelRowPh()+bandWall(by);
 }
 function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}

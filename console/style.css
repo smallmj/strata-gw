@@ -403,8 +403,8 @@ html[data-theme=light] .acts .load{color:#fff}
 @media(min-width:1560px){.monwrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;
   column-gap:26px}.monwrap #mon{grid-column:1;grid-row:1}.monwrap #mon-strip{grid-column:1;grid-row:2}
   .monwrap .reqwrap{grid-column:2;grid-row:1}.monwrap #mon-hint{grid-column:2;grid-row:2}}
-.mgrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:14px;min-width:0}
-.mgrp .tile.ctxwrap{grid-column:1/-1}
+.mgrp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-width:0}
+.mgrp .tile.span4{grid-column:1/-1}
 .mgrp+.mgrp{margin-top:16px}
 .gpusub{display:flex;flex-wrap:wrap;gap:10px;margin:-6px 0 2px}
 .gpucard{display:flex;gap:8px;align-items:baseline;font-size:.72rem;color:var(--muted)}
@@ -874,7 +874,7 @@ html[data-theme=light] .dg-row .cbtn.primary{color:#fff}
 @media (max-width:760px){
   #ctlbar{flex-wrap:wrap;gap:8px}
   #gpubtns{border-left:0;padding-left:0;margin-left:0}
-  .mgrp{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}
+  .mgrp{grid-template-columns:repeat(2,minmax(0,1fr))}
   .card{grid-template-columns:minmax(0,1fr);min-height:0;padding:16px 16px 14px;gap:14px}
   .acts{flex-wrap:wrap;height:auto;padding-top:12px}
   .acts button,.acts .statechip{height:36px}
