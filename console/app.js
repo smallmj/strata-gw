@@ -1240,18 +1240,21 @@ var TILES=[
 ];
 var BANDS=[
   {label:tt("推理速度","inference"),keys:["decode","prefill","ctx"]},
-  {label:tt("主机","host"),keys:["cpu","ram","disk"]},
   {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","temp","power","pcie"]},
+  {label:tt("主机","host"),keys:["cpu","ram","disk"]},
   {label:tt("专家缓存","expert cache"),keys:["cache"]}
 ];
-function mgrp(b,by){
-  var t="";b.keys.forEach(function(k){t+=by[k]});
-  return '<div class="mgrp" style="--c:'+b.keys.length+'"><div class="mband">'+b.label+'</div>'+t+'</div>'
-}
-function bandRows(by){
-  var out=[];
-  for(var i=0;i<BANDS.length;i+=2){
-    out.push('<div class="mrow">'+mgrp(BANDS[i],by)+'<span class="mdiv"></span>'+mgrp(BANDS[i+1],by)+'</div>');
+/* One wall, in the order the engine's own monitor page reads: speeds, the GPU,
+   the host, the expert cache. The four band groups are retired as GROUPING - no
+   header lines, no dividers, no proportional splits - but each band keeps its
+   name as the section's accessible label, so the tiles are not a soup of
+   unnamed numbers. */
+function bandWall(by){
+  var out="";
+  for(var i=0;i<BANDS.length;i++){
+    var b=BANDS[i],t="";
+    b.keys.forEach(function(k){t+=by[k]});
+    out+='<section class="mgrp"><div class="mband">'+b.label+'</div>'+t+'</section>';
   }
   return out
 }
@@ -1265,6 +1268,10 @@ var MFLOWS=[
   {label:tt("模型","model"),keys:["name","ctxwin","engver"]},
   {label:tt("运行统计","run stats"),keys:["decavg","preavg","perreq","reuse","win"]}
 ];
+function flowBox(g,by){
+  var t="";g.keys.forEach(function(k){t+=by[k]});
+  return '<div class="mgrp" style="--c:'+g.keys.length+'"><div class="mband">'+g.label+'</div>'+t+'</div>'
+}
 function modelTile(k,val,sub,ph){
   return '<div class="tile'+(ph?" ph":"")+'"><div class="lab">'+MF_TT[k][0]+'</div>'+
     '<div class="val">'+val+'</div><div class="sub">'+sub+'</div></div>'
@@ -1291,14 +1298,14 @@ function modelRow(d,loaded){
   by.reuse=modelTile("reuse",reuse,tt("prompt 中来自复用的比例","of prompt tokens reused"),false);
   by.win=modelTile("win",winSince,winN,false);
   var out=[];
-  for(var i=0;i<MFLOWS.length;i++){out.push(mgrp(MFLOWS[i],by))}
+  for(var i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
   return '<div class="mrow">'+out.join("")+'</div>'
 }
 function modelRowPh(){
   var by={},i;
   for(i in MF_TT){by[i]=modelTile(i,"–",tt("载入后点亮","lights up once loaded"),true)}
   var out=[];
-  for(i=0;i<MFLOWS.length;i++){out.push(mgrp(MFLOWS[i],by))}
+  for(i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
   return '<div class="mrow">'+out.join("")+'</div>'
 }
 var MONTS=0,HTEMP=90,HRAM=95,HPOW=95; /* at-a-glance worry thresholds: degC / % of system RAM / % of the GPU power cap */
@@ -1490,7 +1497,7 @@ function monTiles(d,loaded,busy){
   by.ctx=ctxTile(d,loaded);
   by.cache=cacheTile(d);
   by.ram=ramTile(d);
-  return modelRow(d,loaded)+bandRows(by).join("");
+  return modelRow(d,loaded)+bandWall(by);
 }
 /* the pre-load face: same bands, same tiles, every figure a quiet dash */
 function monTilesPh(){
@@ -1502,7 +1509,7 @@ function monTilesPh(){
   by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
-  return modelRowPh()+bandRows(by).join("");
+  return modelRowPh()+bandWall(by);
 }
 function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}
 /* the totals line under #mon: one sentence over the engine's own totals window

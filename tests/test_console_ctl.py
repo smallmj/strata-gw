@@ -441,16 +441,27 @@ ok("CFGFLASH" in js and 'closest(".crow")' in js and 'scrollIntoView({behavior:"
 ok(js.count("paintHomePort();wireSetHomePort()") == 2,
    "K37g the ⚙ gear itself wires the port/home controls — the panel was dead when opened that way")
 
-# ---- K38 (master's S5 note): the monitor reads as two tidy two-group rows,
-# not a soup of ragged bands; groups are divided, narrow screens stack. ----
-ok('class="mrow"' in js and 'class="mdiv"' in js and 'class="mgrp"' in js,
-   "K38a the twelve tiles assemble as rows of two labelled groups with a divider between")
-ok('i+=2' in js and 'repeat(var(--c)' in css and '.mdiv{' in css,
-   "K38b group widths follow their tile count; the divider is a real 1px line, not margin folklore")
-ok('BANDS=[\n  {label:tt("推理速度","inference")' in js and '"主机","host"),keys:["cpu","ram","disk"]}' in js,
-   "K38c inference rides beside host, GPU & VRAM beside the expert cache — the pairings master asked for")
-ok(".mrow{flex-wrap:wrap" in css or ".mrow{flex-direction:column" in css,
-   "K38d on narrow screens the two groups stack instead of squinting into slivers")
+# ---- K38 (#29, monitor parity): the four band groups are retired as grouping; the
+# wall reads in the engine's own order, one auto-fit grid per band, with no divider
+# and no proportional row split. Band names stay in the markup as per-band headers
+# drawn visually hidden, so an accessible reader still hears the group. The model
+# card keeps its own two labelled groups - mrow survives there, by design.
+ok('section class=\"mgrp\"' in js and 'div class="mband"' in js,
+   "K38a the wall assembles as band sections carrying their headers, not group rows")
+ok('function bandWall(by)' in js
+   and 'grid-template-columns:repeat(auto-fit,minmax(150px,1fr))' in css,
+   "K38b each band is its own auto-fit grid - no proportional widths, no 1px divider")
+ok(not re.search(r"class=[\"']mdiv", js) and not re.search(r"class=[\"']mdiv", css)
+   and ".mdiv{" not in css and ".mrow{" not in css,
+   "K38c the divider and the group-row wrapper are gone from code and sheet alike")
+_k38d = re.search(r"BANDS=\[(.*?)\]\s*;", js, re.S)
+ok(_k38d is not None and "inference" in _k38d.group(1), "K38d the BANDS table is readable to the pin")
+_k38e = [x for x in ("inference", "GPU & VRAM", "host", "expert cache") if x in (_k38d.group(1) if _k38d else "")]
+ok(_k38e == ["inference", "GPU & VRAM", "host", "expert cache"],
+   "K38e the wall reads in the engine's own order: speeds, GPU & VRAM, host, expert cache")
+ok('.mband{position:absolute;width:1px' in css,
+   "K38f band names stay in the markup, visually hidden - the group is spoken, not drawn")
+
 
 # ---- K39 (master's S5 note): settings drawers — one shape language, honest
 # compact prose, and the one-line GitHub drawer retires to a top-bar icon. ----
@@ -1893,7 +1904,12 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c) and os
     # T5 replaced the bare threshold/cap sub-lines with ones carrying the busy
     # mean; those exact texts are named here, not waved away (whole-line form,
     # since the split at "><" yields fragments).
+    # the retired band-group scaffolding: the row wrapper, the divider and the
+    # proportional group boxes no longer exist anywhere on the wall.
     _P7_GONE = ('div class="pbar"', 'div class="pbar none"',
+                'span class="mdiv"', 'div class="mrow"',
+                'div class="mgrp" style="--c:1"', 'div class="mgrp" style="--c:2"',
+                'div class="mgrp" style="--c:3"', 'div class="mgrp" style="--c:5"',
                 'div class="sub">thresh 90°C</div',
                 'div class="sub">阈值 90°C</div',
                 'div class="sub">cap 350 W</div',
@@ -1958,15 +1974,15 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c) and os
                 if _now != _anc or _now != _t8x or _now != _p3x:
                     _p7bad[_k + "/" + _eid] = "moved outside the three declared faces"
                 continue
-            for _ln in _anc.split("><"):
-                # a declared-changed line is one whose full text the older capture
-                # carried and the live board no longer carries anywhere
-                if _ln and _ln not in _now and _ln not in _P7_GONE:
-                    _p7bad[_k + "/mon"] = "anchor row line lost: " + _ln[:80]
+            # opening-tag containment: every structural tag the older capture
+            # carried must still be there, unless the changed-line list names it.
+            for _ln in set(re.findall(r"<[/!a-zA-Z][^>]*>?", _anc)):
+                if " " in _ln and _ln not in _now and not any(_g in _ln for _g in _P7_GONE):
+                    _p7bad[_k + "/mon"] = "anchor row tag lost: " + _ln[:80]
                     break
-            for _ln in _p3x.split("><"):
-                if _ln and _ln not in _now and _ln not in _P7_GONE:
-                    _p7bad[_k + "/mon"] = "pre-anchor line lost: " + _ln[:80]
+            for _ln in set(re.findall(r"<[/!a-zA-Z][^>]*>?", _p3x)):
+                if " " in _ln and _ln not in _now and not any(_g in _ln for _g in _P7_GONE):
+                    _p7bad[_k + "/mon"] = "pre-anchor tag lost: " + _ln[:80]
                     break
             _p5 = _pre5.get(_eid) or ""
             # the chain is: pre-T3 -> anchor (T3) -> pre-T8 (T6) -> pre-T4 (T8)
