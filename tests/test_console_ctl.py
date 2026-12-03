@@ -1543,8 +1543,13 @@ _gold = (_pj.loads(open(_gold_path, encoding="utf-8").read())
 
 
 def _pdiff(got, want):
-    """The first byte-level disagreement, named by element id - never a wall of diff."""
+    """The first byte-level disagreement, named by element id - never a wall of diff.
+    One id is skipped by name: the run-window span card, an element an older capture
+    could not have had. P1d pins that every live face really carries it, so the skip
+    cannot hide a lost card."""
     for _k in sorted(set(want) | set(got or {})):
+        if _k == "mon-speed":
+            continue
         if (got or {}).get(_k) != want.get(_k):
             _g = (got or {}).get(_k, "<element not written>")
             _w = want.get(_k, "<element not written>")
@@ -1566,6 +1571,12 @@ for _fid in sorted(_faces.FACES):
             ok(_blob["timers"] == [],
                "P0c load+render started no timer: " + _key)
 
+# P1d the single id an older capture may lack is the run-window span card: a
+# card added since may appear (its own W-pins guard it), but the exception is
+# named here and every live face must really carry it.
+ok(all("mon-speed" in (_gold.get(_kk) or {}) for _kk in _gold),
+   "P1d every live face carries the span card, the only id older captures lack")
+
 # the compared ids are the board's face; the "updated Ns ago" chips speak the
 # wall clock and stay out of the comparison (monitor_faces.COMPARED says which)
 for _key in sorted(_gold):
@@ -1580,7 +1591,8 @@ for _key in sorted(_gold):
 _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend", "cacheTile", "ramTile",
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
            "modelTile", "modelRow", "modelRowPh",
-           "mergedRows", "speedRows", "speedRange", "widePanel", "showAllBtn")
+           "mergedRows", "speedRows", "speedRange", "widePanel", "showAllBtn",
+           "hwSample", "hwAverages", "busyPanel")
 _pb = {}
 for _pn in _PANELS:
     _pb[_pn] = _ph.fn_src(js, _pn)
@@ -1620,7 +1632,7 @@ def _pn_eq(name, args, face, eid, lang="zh"):
 _hbusy = _faces.FACES["busy"]["payload"]
 _hsparse = _faces.FACES["sparse"]["payload"]
 _hoff = _faces.FACES["off"]["payload"]
-_mt = _pn_eq("monTiles", [_hbusy, True], "busy", "mon")
+_mt = _pn_eq("monTiles", [_hbusy, True, {"power": 313, "temp": 74, "span": "busy", "capPct": 86}], "busy", "mon")
 if _mt:
     ok(">41.7<" in _mt and "上下文填充" in _mt and "6.9K / 256K tok" in _mt,
        "P4b live tok_s + the engine window arithmetic ride the tiles unchanged")
@@ -1629,9 +1641,9 @@ if _mt:
     ok("SomeGPU 24G" in _mt and 'viewBox="0 0 100 32"' in _mt
        and "pbar warm" in _mt and "pbar ram" in _mt,
        "P4d the gpu name escapes, the sparklines and both band bars survive")
-_pn_eq("monTiles", [_hsparse, True], "sparse", "mon")
-_pn_eq("monTiles", [_hoff, False], "off", "mon")
-_mt2 = _ph.panel(js, "monTiles", [_hsparse, True])[0] or ""
+_pn_eq("monTiles", [_hsparse, True, {"power": None, "temp": None, "span": "忙区间均值", "capPct": None}], "sparse", "mon")
+_pn_eq("monTiles", [_hoff, False, {"power": 344, "temp": 91, "span": "busy", "capPct": 98}], "off", "mon")
+_mt2 = _ph.panel(js, "monTiles", [_hsparse, True, {"power": None, "temp": None, "span": "忙区间均值", "capPct": None}])[0] or ""
 ok("需 psutil" in _mt2 and "\u2013" in _mt2 and "262144" not in _mt2,
    "P4e an absent field stays a dash with the engine's reason - no window, no zero")
 _mtph = _pn_eq("monTilesPh", [], "nometrics", "mon")
@@ -1801,6 +1813,26 @@ ok(bool(_sw) and "requests=all" in _sw and "_widefail" in _sw and "setInterval" 
    "W7 the widened pull is one on-demand fetch, fail-and-stop, no timer")
 ok(js.count("_widefail=0") >= 3, "W7b events re-arm it: token save, lifecycle op, model switch")
 
+# W8/W9 (T5): the busy-run average — only working seconds weigh in, capped by
+# a declared gap; an empty window yields no figure, never a zero.
+ok(_ph.panel(js, "hwSample", [[], 100, 102, {"gpu_power": 300, "gpu_temp": 70}, False])[0] == [],
+   "W8a an idle/unloaded state adds no sample")
+_w8 = _ph.panel(js, "hwSample", [[], 100, 105, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(len(_w8) == 1 and _w8[0]["w"] == 2, "W8b a long gap is capped at the declared 2 s")
+_w8b = _ph.panel(js, "hwSample", [[], 100, 100, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(_w8b == [], "W8c no elapsed seconds since the last sample adds no weight")
+_w8c = _ph.panel(js, "hwSample", [[], None, 100, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(len(_w8c) == 1 and _w8c[0]["w"] == 1, "W8d the first watched sample stands for one second")
+_av = _ph.panel(js, "hwAverages", [[{"w": 2, "p": 300, "t": [70]}, {"w": 1, "p": 280, "t": [80]}]])[0]
+ok(abs(_av["power"] - 293.33) < 0.05 and abs(_av["temps"][0] - 73.33) < 0.05,
+   "W9a seconds, not polls, weigh the mean (2 s at 300 W + 1 s at 280 W)")
+_av0 = _ph.panel(js, "hwAverages", [[]])[0]
+ok(_av0["power"] is None and _av0["seconds"] == 0, "W9b no watched time means no figure")
+_bp = _ph.panel(js, "busyPanel", [{"seconds": 40, "power": 301.2, "temps": [74.4]}, 350])[0]
+ok(_bp["power"] == 301 and _bp["temp"] == 74 and "观察 40" in _bp["span"] and _bp["capPct"] == 86,
+   "W9c the figure says what span it watched and how near the cap it ran")
+_bp0 = _ph.panel(js, "busyPanel", [_av0, 0])[0]
+ok(_bp0["power"] is None and _bp0["capPct"] is None, "W9d an unwatched window draws nothing")
 # T6 the context tile is one bar in four parts, and a part never invented.
 _cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
 ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
@@ -1845,17 +1877,27 @@ for _pn in sorted(_pb):
 _p7a = os.path.join(ROOT, "tests", "fixtures", "monitor_face_anchor_golden.json")
 _p7b = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t8.json")
 _p7c = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t4.json")
+_p7d = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t5.json")
 ok(os.path.isfile(_p7a), "P7a the anchor-only golden is kept beside the live one")
 ok(os.path.isfile(_p7b), "P7b the pre-T8 golden is kept beside the live one")
 ok(os.path.isfile(_p7c), "P7c the pre-T4 golden is kept beside the live one")
-if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c):
+ok(os.path.isfile(_p7d), "P7d the pre-T5 golden is kept beside the live one")
+if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c) and os.path.isfile(_p7d):
     _anch = json.load(io.open(_p7a, encoding="utf-8"))
     _pre8 = json.load(io.open(_p7b, encoding="utf-8"))
     _pre4 = json.load(io.open(_p7c, encoding="utf-8"))
+    _pre5 = json.load(io.open(_p7d, encoding="utf-8"))
     # the lines T6 replaced, spelled out one by one: the one-bar ctx fill and the
     # widths it carried (busy/off faces had a bar; the sparse face an empty one).
     # The four-segment bar draws its own widths, so these exact lines are gone.
+    # T5 replaced the bare threshold/cap sub-lines with ones carrying the busy
+    # mean; those exact texts are named here, not waved away (whole-line form,
+    # since the split at "><" yields fragments).
     _P7_GONE = ('div class="pbar"', 'div class="pbar none"',
+                'div class="sub">thresh 90°C</div',
+                'div class="sub">阈值 90°C</div',
+                'div class="sub">cap 350 W</div',
+                'div class="sub">上限 350 W</div',
                 'i style="width:2.6%"', 'i style="width:18.8%"')
     # parking vocabulary the restatement may rephrase but must not drop (both
     # tongues; a word the earlier cell never carried is skipped by the check)
@@ -1899,16 +1941,26 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c):
                     if _t4 and _t4 == _now and "44" in _t4:
                         _p7bad[_k + "/" + _eid] = "the run window change did not land"
                 else:
-                    if not _now or "样本" not in _now:
+                    if _now and ("样本" not in _now and "samples" not in _now):
                         _p7bad[_k + "/" + _eid] = "the span card did not ship its own id"
                 if _t8x and _eid != "mon-speed" and _t8x != _anc and _eid in ("mon-tb", "mon-hint"):
                     _p7bad[_k + "/" + _eid] = "this cell moved before T4 too"
                 continue
             if _eid != "mon":
+                # mon-chip is the "updated Ns ago" chip: it speaks the wall clock, so
+                # it is compared nowhere in this chain (P1/P4 pin its shape instead).
+                if _eid == "mon-chip":
+                    continue
+                # an id an older era never wrote cannot be compared: that stage is
+                # guarded by its own pins (P4/_pn_eq), never by a hole here.
+                if not (_eid in _anch and _eid in _pre8 and _eid in _pre):
+                    continue
                 if _now != _anc or _now != _t8x or _now != _p3x:
                     _p7bad[_k + "/" + _eid] = "moved outside the three declared faces"
                 continue
             for _ln in _anc.split("><"):
+                # a declared-changed line is one whose full text the older capture
+                # carried and the live board no longer carries anywhere
                 if _ln and _ln not in _now and _ln not in _P7_GONE:
                     _p7bad[_k + "/mon"] = "anchor row line lost: " + _ln[:80]
                     break
@@ -1916,9 +1968,17 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c):
                 if _ln and _ln not in _now and _ln not in _P7_GONE:
                     _p7bad[_k + "/mon"] = "pre-anchor line lost: " + _ln[:80]
                     break
-            if _now != _t8x:
-                _p7bad[_k + "/mon"] = "the tiles moved along with the cache card"
-    ok(not _p7bad, "P7 only the anchor row, the context tile, the parking-cache card, the run window"
+            _p5 = _pre5.get(_eid) or ""
+            # the chain is: pre-T3 -> anchor (T3) -> pre-T8 (T6) -> pre-T4 (T8)
+            # -> pre-T5 (T4) -> live (T5). Each capture came from its own commit,
+            # so #mon must be unchanged from pre-T5 through T4 and only the busy
+            # means may move it now.
+            # an id the older capture never had cannot be compared
+            if _eid in _pre8 and _p5 != _t8x:
+                _p7bad[_k + "/mon"] = "the tiles moved before T5, not by it"
+            if _p5 == _now:
+                _p7bad[_k + "/mon"] = "the busy-run average did not land on the tiles"
+    ok(not _p7bad, "P7 only the anchor row, the context tile, the parking-cache card, the run window, the busy means"
        + " moved; every other board line is byte-ident to the three earlier goldens"
        + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
 

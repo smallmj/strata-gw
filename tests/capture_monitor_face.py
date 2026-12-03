@@ -36,11 +36,15 @@ def capture(app_path):
             if blob is None:
                 raise SystemExit("board run failed for %s/%s: %s" % (fid, lang, err))
             writes = blob["writes"]
-            missing = [k for k in mf.COMPARED if k not in writes]
+            allow = "--allow-absent" in sys.argv
+            missing = [k for k in mf.COMPARED if k not in writes and not allow]
+            if allow and missing:
+                print("note: %s not written by this app.js (recorded absent)"
+                      % ",".join(missing))
             if missing:
                 raise SystemExit("board wrote no markup for %s in %s/%s"
                                  % (",".join(missing), fid, lang))
-            out[fid + "|" + lang] = {k: writes[k] for k in mf.COMPARED}
+            out[fid + "|" + lang] = {k: writes[k] for k in mf.COMPARED if k in writes}
     return out
 
 

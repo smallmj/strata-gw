@@ -1448,7 +1448,7 @@ function ramTile(d){
     '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
 }
 /* the tile grid: nine measured tiles + the two band-bar tiles, band rows out */
-function monTiles(d,loaded){
+function monTiles(d,loaded,busy){
   var eng=(d&&d.engine)||{},lv=(d&&d.live)||{},hw=(d&&d.hardware)||{},st=(d&&d.hardware_static)||{},
       h=(d&&d.history)||{},t=(d&&d.totals)||{};
   var requests=(d&&d.requests)||[],last=requests[0]||null;
@@ -1475,8 +1475,11 @@ function monTiles(d,loaded){
     else if(m.key==="gpu"){val=fnum(hw.gpu_util,0);sub2=st.gpu_name?esc(st.gpu_name):tt("利用率","util");amax=100}
     else if(m.key==="vram"){val=gbf(hw.gpu_mem_used,1);
       sub2=eng.expert_slots?(num(eng.expert_slots)+" experts cached"):(hw.gpu_mem_total?(tt("共 ","total ")+gbf(hw.gpu_mem_total,0)+" GB"):"");amax=hw.gpu_mem_total}
-    else if(m.key==="temp"){val=fnum(hw.gpu_temp,0);sub2=tt("阈值 90°C","thresh 90°C");amax=90}
-    else if(m.key==="power"){val=fnum(hw.gpu_power,0);sub2=hw.gpu_power_limit?(tt("上限 ","cap ")+fnum(hw.gpu_power_limit,0)+" W"):"";amax=hw.gpu_power_limit}
+    else if(m.key==="temp"){val=fnum(hw.gpu_temp,0);sub2=tt("阈值 90°C","thresh 90°C")+
+        (busy&&busy.temp!=null?(" · "+num(busy.temp)+"°"):(busy&&busy.span?" · "+busy.span:""));amax=90}
+    else if(m.key==="power"){val=fnum(hw.gpu_power,0);sub2=hw.gpu_power_limit?(tt("上限 ","cap ")+fnum(hw.gpu_power_limit,0)+" W"):"";
+        if(busy&&busy.power!=null)sub2+=" · "+num(busy.power)+" W";
+        amax=hw.gpu_power_limit}
     else if(m.key==="pcie"){val=fnum(hw.gpu_pcie_rx_mb,(hw.gpu_pcie_rx_mb!=null&&hw.gpu_pcie_rx_mb<10)?1:0);
       sub2="Gen"+(hw.gpu_pcie_gen_max||hw.gpu_pcie_gen||"?")+(hw.gpu_pcie_width?(" x"+hw.gpu_pcie_width):"")}
     else if(m.key==="cpu"){val=fnum(hw.cpu,0);sub2=st.threads?((st.cores?st.cores+tt(" 核 · "," cores · "):"")+st.threads+tt(" 线程"," threads")):tt("负载","load");amax=100}
@@ -1551,6 +1554,34 @@ var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit"
 var TROWS=12; /* one dozen by default; the engine says how many it keeps (W2) */
 var _widefail=0,_wide=null,_widewin=null,_widekey=null;
 var SHOWALL=false;
+var HWWIN=[],HWKEY=null,HWLAST=null,HWNOW=0;
+var HW_GAP_S=2;
+function hwSample(win,last,now,hw,working){
+  var w=(last==null)?1:Math.min(Math.max(now-last,0),HW_GAP_S);
+  if(!working||!w)return win;
+  return win.concat([{w:w,p:(hw&&hw.gpu_power!=null&&!isNaN(hw.gpu_power))?hw.gpu_power:null,
+                      t:(hw&&hw.gpu_temp!=null&&!isNaN(hw.gpu_temp))?[hw.gpu_temp]:[]}])
+}
+function hwAverages(samples){
+  var secs=0,pw=0,ps=0,tw=[],ts=[];
+  (samples||[]).forEach(function(s){
+    secs+=s.w;
+    if(s.p!=null){pw+=s.w;ps+=s.w*s.p}
+    (s.t||[]).forEach(function(x,c){
+      if(x==null)return;
+      if(tw[c]==null){tw[c]=0;ts[c]=0}
+      tw[c]+=s.w;ts[c]+=s.w*x;
+    });
+  });
+  return {seconds:secs,power:pw?ps/pw:null,
+          temps:tw.map(function(w,c){return w?ts[c]/w:null})}
+}
+function busyPanel(av,cap){
+  function fmt(x,d){return (x==null||isNaN(x))?null:fnum(x,d)}
+  var p=fmt(av&&av.power,0),t=av&&av.temps?fmt(av.temps[0],0):null;
+  var span=(av&&av.seconds)?tt("忙区间均值 · 观察 ","busy mean · watched ")+num(Math.round(av.seconds))+tt(" 秒","s"):tt("忙区间均值","busy mean");
+  return {power:p, temp:t, span:span, capPct:(p!=null&&cap)?Math.round(100*p/cap):null}
+}
 function phRow(){return '<tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>'}
 function mergedRows(d,wide){
   var out=[],seen={};
@@ -1644,6 +1675,8 @@ function renderMonitor(){
     if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
     document.getElementById("mon-keycta").style.display=keyEl.value.trim()?"none":"";
     paintHealth(null,null,0);phTiles();paintQueue();paintCache();paintFacts();setTxt(strip,"");
+    var sw0=document.getElementById("mon-speed");
+    if(sw0&&sw0._h!==""){sw0._h="";sw0.innerHTML=""}
     var pr0='<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>';if(tb._h!==pr0){tb._h=pr0;tb.innerHTML=pr0}
     setTxt(hint,tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
     return;
@@ -1676,7 +1709,13 @@ function renderMonitor(){
   if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
   if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
   if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
-  var mh=monTiles(d,loaded);
+  var bt=busyPanel(hwAverages(HWWIN),hw.gpu_power_limit||0);
+  var key=String(((d.totals&&d.totals.since)||0))+"|"+String((d.engine&&d.engine.model)||"");
+  if(key!==HWKEY){HWWIN=[];HWLAST=null;HWKEY=key}
+  HWNOW=Date.now()/1000;
+  HWWIN=hwSample(HWWIN,HWLAST,HWNOW,hw,!!lv.state&&lv.state!=="idle"&&lv.state!=="unloaded");
+  HWLAST=HWNOW;
+  var mh=monTiles(d,loaded,busyPanel(hwAverages(HWWIN),hw.gpu_power_limit||0));
   var mt=document.getElementById("mon");
   if(mt._h!==mh){mt._h=mh;mt.innerHTML=mh}
   
@@ -2090,6 +2129,7 @@ function selectModel(name,quiet){
   mon.data=null;MONTS=0;
   _v1st=null;_v1fail=0;capMaxQ=null;   // the queue face re-probes for the new model
   _wide=null;_widefail=0;_widewin=null;_widekey=null;SHOWALL=false;  // the run window is per-model truth
+  HWWIN=[];HWLAST=null;HWKEY=null;                        // busy means restart with the watched backend
   if(_mcp1)fetchMcp();                 // the MCP list is per-model truth — refetch on switch
   if(_heat1){_heatshow=0;_heatdata=null;_heatstale=0;paintHeat();fetchHeat()}  // the heat face too (hidden until the new model proves configured)
   pollMetrics();

@@ -120,7 +120,7 @@ _READING = {
 }
 
 # ids whose markup a golden face compares (see the module docstring)
-COMPARED = ["mon", "mon-strip", "mon-tb", "mon-hint", "mon-chip", "mon-detail",
+COMPARED = ["mon", "mon-speed", "mon-strip", "mon-tb", "mon-hint", "mon-chip", "mon-detail",
             "mon-health", "mon-qbody", "mon-cbody", "eng-facts"]
 
 # every face: the env the harness boots the board with
