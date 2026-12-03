@@ -1255,6 +1255,7 @@ function bandWall(by){
   for(var i=0;i<BANDS.length;i++){
     var b=BANDS[i],t="";
     b.keys.forEach(function(k){t+=by[k]});
+    if(i===0)t+=widePanel(null)
     out+='<section class="mgrp"><div class="mband">'+b.label+'</div>'+t+'</section>';
   }
   return out
@@ -1411,7 +1412,7 @@ function ctxLegend(c,parts){
     var v=c[x.k];
     out+='<span class="cl '+x.cls+(c.now===x.now?" now":"")+'">'+
       (v?'<i class="k '+x.cls+'"></i>':'<i class="k off"></i>')+x.lab+
-      '<em>'+(v?kfmt(v):"' + DASH + '")+'</em></span>';
+      '<em>'+(v?kfmt(v):" + DASH + ")+'</em></span>';
   });
   return out+'</div>'
 }
@@ -1426,7 +1427,7 @@ function ctxTile(d,loaded){
   ];
   return '<div class="tile ctxwrap span4"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
     Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
-    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):"' + DASH + '") + '</div>' +
+    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):" + DASH + ") + '</div>' +
     '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+
     (c.ctx?(100*c.cached/c.ctx).toFixed(1):0)+'%"></i><i class="rd" style="width:'+
     (c.ctx?(100*c.read/c.ctx).toFixed(1):0)+'%"></i><i class="an" style="width:'+
@@ -1635,15 +1636,10 @@ function speedRange(rows){
   return out
 }
 function widePanel(rr){
-  function one(x,d,unit){
-    return x?(fnum(x.min,d)+" – "+fnum(x.max,d)+unit):"";
-  }
-  var h="";
-  h+='<div class="stat na"><span class="k">'+tt("样本","samples")+'</span><b>'+
-     (rr&&rr.decode&&rr.decode.n?num(rr.decode.n):"–")+'</b><span class="s">'+
-     tt("保留窗口 · 引擎自报上限","retained window · engine-capped")+'</span></div>';
-  return h
+  var n=(rr&&rr.decode&&rr.decode.n)?num(rr.decode.n):"–";
+  return "<div class=\"tile\"><div class=\"lab\">"+tt("样本","samples")+"</div><div class=\"val\">"+n+"</div><div class=\"sub\">"+tt("保留窗口 · 引擎自报上限","retained window")+"</div></div>"
 }
+
 function fetchWide(){
   /* the one widened pull (spec: the single declared exception to the fetch
      discipline): on demand only, ONE pull per totals window, fail-and-stop

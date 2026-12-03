@@ -1705,7 +1705,7 @@ ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
 _psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
          + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
          + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
-_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("引擎自报窗口起点","as the engine reports"),("显示全部","show all"),("只看最近","show fewer"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window · engine-capped"),("最低","min"),("最高","max"))
+_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · table shows the latest "),(" 条"," rows"),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("引擎自报窗口起点","as the engine reports"),("显示全部","show all"),("只看最近","show fewer"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1739,10 +1739,12 @@ ok('grid-template-columns:repeat(4,minmax(0,1fr))' in css and 'gap:14px' in css
    and 'grid-template-columns:repeat(2,minmax(0,1fr))' in css,
    "K43a the wall is a fixed 4-up grid (2-up narrow) with one gap rhythm")
 _k43b = re.findall(r'<section class="mgrp">(.*?)</section>', _mt, re.S)
-ok(_k43b and all(len(re.findall(r'<div class="tile', s)) == 4 for s in _k43b),
+ok(_k43b and [len(re.findall(r'<div class="tile', s)) for s in _k43b] == [5, 4, 4],
    "K43b no band ends with one or two lonely cards: every row is full")
 ok(re.search(r'class="tile[^"]*span4', _mt) is not None and 'grid-column:1/-1' in css,
    "K43c full-width cards are the second and only other size, marked in markup")
+ok(not re.findall('<em>([^<]*)</em>', _mt + _mtsp) or all(re.fullmatch('[-0-9.,KM]+', x) for x in re.findall('<em>([^<]*)</em>', _mt + _mtsp)),
+   'K43d every legend figure is a number or a dash, never an unevaluated expression')
 
 # W series (T4): the run window — the engine's own retained count drives the
 # table size, the widened pull merges rows without inventing them, and the
@@ -1844,10 +1846,9 @@ ok(_k41b > -1 and _k41a.index("gpucard") > _k41a.index("GPU 负载")
    and _k41a.index("gpucard") < _k41b,
    "K41a the per-card lines live inside the GPU tile, not beside the wall")
 ok("class=\"monwrap\"" in html
-   and ".monwrap #mon{grid-column:1" in css
-   and ".monwrap .reqwrap{grid-column:2" in css
-   and ".monwrap #mon-hint{grid-column:2" in css,
-   "K41b the board is one column, the request table and its note the other, at >=1080px")
+   and ".monwrap{display:flex;flex-direction:column;gap:20px}" in css
+   and "grid-column:2" not in css,
+   "K41b the whole monitor section is one full-width column at every width")
 # K42 (#35 first step): the captured faces can be rendered into a real styled
 # page, which is what makes a browser check possible at all.
 ok(os.path.isfile(os.path.join(ROOT, "tests", 
