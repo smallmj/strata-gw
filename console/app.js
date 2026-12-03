@@ -175,7 +175,7 @@ document.getElementById("save").onclick=function(){
   try{localStorage.setItem("stratagw.key",keyEl.value.trim())}catch(e){}
   paintKeyChip();
   say(tt("Token 已保存在本浏览器。","token saved in this browser."),"");
-  _v1fail=0;      // §0.4 fail-and-stop RESUMES on events: the saved token
+  _v1fail=0;_widefail=0;      // §0.4 fail-and-stop RESUMES on events: the saved token
                   // re-arms the queue probe (Q8b) before this same pollMetrics
   pollMetrics();
   if(_mcp1)fetchMcp();   // a just-saved token can unlock the mcp.nodata face
@@ -183,6 +183,14 @@ document.getElementById("save").onclick=function(){
                          // a 401/no-token hidden face is a recovery face
 };
 document.getElementById("mon-keycta").onclick=function(){openSettings(true)};
+/* the run window's toggle (T4): one on-demand widened pull per totals window;
+   the button itself is drawn/hidden by renderMonitor from the engine's kept count */
+document.getElementById("mon-showall").onclick=function(){
+  SHOWALL=!SHOWALL;
+  var t=(mon.data&&mon.data.totals)||{};
+  if(SHOWALL&&(!_wide||_widekey!==selName||_widewin&&_widewin.since!==(t.since||null)))fetchWide();
+  renderMonitor();
+};
 function say(t,cls){msg.textContent=t;msg.className=cls||""}
 function setTxt(el,t){if(!el)return;if(el._v!==t){el._v=t;el.textContent=t}}
 function hdrs(needJson){var h={};var k=keyEl.value.trim();if(k)h.Authorization="Bearer "+k;
@@ -1199,7 +1207,7 @@ function refresh(){
 }
 function act(op,name){
   if(ops[name])return;
-  _v1fail=0;   // a lifecycle op re-arms the queue probe (Q8a): selecting an
+  _v1fail=0;_widefail=0;   // a lifecycle op re-arms the queue probe (Q8a): selecting an
                // off-post card 502-latches the catch-all; clocking in must
                // light in-flight/concurrency again on the next tick (§0.4)
   ops[name]={op:op,t0:Date.now()};
@@ -1540,8 +1548,81 @@ function monRowsHint(d,limit){
   return (d.requests_kept>limit)?(tt("留存 ","kept ")+d.requests_kept+tt(" 条 · 表内显示最近 "," rows · table shows the latest ")+limit+tt(" 条"," rows")):(requests.length?"":tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
 }
 var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit")],cancel:["stop",tt("已停止","stopped")],disconnect:["stop",tt("已断开","gone")],error:["err",tt("错误","error")],timeout:["stop",tt("超时","timeout")]};
-var TROWS=10;
+var TROWS=12; /* one dozen by default; the engine says how many it keeps (W2) */
+var _widefail=0,_wide=null,_widewin=null,_widekey=null;
+var SHOWALL=false;
 function phRow(){return '<tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>'}
+function mergedRows(d,wide){
+  var out=[],seen={};
+  function put(rows){(rows||[]).forEach(function(r){
+    if(!r)return;
+    var k=(r.id!=null)?("i"+r.id+"|"+(r.gen!=null?r.gen:""))
+                     :("t"+r.time+"|"+(r.prompt_tokens==null?"":r.prompt_tokens));
+    if(seen[k])return;seen[k]=1;out.push(r);
+  })}
+  put(d&&d.requests);put(wide);
+  out.sort(function(a,b){return (b.time||0)-(a.time||0)});
+  return out
+}
+function speedRows(rows,win){
+  var src=(rows||[]).filter(function(r){return r&&(r.id!=null||r.time!=null)});
+  if(!src.length)return src;
+  var m={},i,r;
+  if(win&&win.map)for(i in win.map){m[win.map[i][0]]=win.map[i][1]}
+  for(i=0;i<src.length;i++){r=src[i];m[(r.id!=null)?r.id:r.time]=[r.time||0,r]}
+  var ks=Object.keys(m).sort(function(a,b){return m[a][0]-m[b][0]});
+  var out=[];
+  for(i=ks.length>500?ks.length-500:0;i<ks.length;i++){out.push(m[ks[i]][1])}
+  return out
+}
+function speedRange(rows){
+  var out={};
+  function one(get){
+    var v=[];
+    (rows||[]).forEach(function(r){var x=get(r);if(x!=null&&!isNaN(x)&&x>0)v.push(x)});
+    return v.length?{min:Math.min.apply(null,v),max:Math.max.apply(null,v),n:v.length}:null
+  }
+  out.decode=one(function(r){return r.decode_tok_s});
+  out.prefill=one(function(r){var fresh=(r.prompt_tokens||0)-(r.reused||0);return (r.prompt_ms>0&&fresh>0)?fresh/(r.prompt_ms/1000):null});
+  return out
+}
+function widePanel(rr){
+  function one(x,d,unit){
+    return x?(tt("最低 ","min ")+fnum(x.min,d)+tt(" · 最高 "," · max ")+fnum(x.max,d)+unit):"";
+  }
+  var h="";
+  h+='<div class="stat na" title="'+esc(tt("保留窗口内最慢/最快的解码速度（派生）","slowest/fastest decode in the retained window (derived)"))+'">'+
+     '<span class="k">'+tt("解码 最低·最高","decode min·max")+'</span><b>'+(one(rr&&rr.decode,1,"")||"–")+'</b></div>';
+  h+='<div class="stat na" title="'+esc(tt("保留窗口内最慢/最快的预填速度（派生）","slowest/fastest prefill in the retained window (derived)"))+'">'+
+     '<span class="k">'+tt("预填 最低·最高","prefill min·max")+'</span><b>'+(one(rr&&rr.prefill,0,"")||"–")+'</b></div>';
+  h+='<div class="stat na"><span class="k">'+tt("样本","samples")+'</span><b>'+
+     (rr&&rr.decode&&rr.decode.n?num(rr.decode.n):"–")+'</b><span class="s">'+
+     tt("保留窗口 · 引擎自报上限","retained window · engine-capped")+'</span></div>';
+  return h
+}
+function fetchWide(){
+  /* the one widened pull (spec: the single declared exception to the fetch
+     discipline): on demand only, ONE pull per totals window, fail-and-stop
+     exactly like the queue probe, resumed by an event. Catch-all verbatim
+     forward, model selector in the query — no new gateway route. */
+  if(!selName||_widefail)return;
+  fetch("metrics?requests=all&model="+encodeURIComponent(selName),{headers:hdrs(false)})
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status)})
+    .then(function(w){
+      _wide=w;_widekey=selName;
+      var t=(mon.data&&mon.data.totals)||{};
+      _widewin={since:t.since||null,map:speedRows(mergedRows(mon.data,w)).map(function(r){return [(r.id!=null)?r.id:r.time,r]})};
+      renderMonitor();
+    })
+    .catch(function(){_widefail=1;_wide=null;renderMonitor()});
+}
+function showAllBtn(d,open,def){
+  var kept=(d&&d.requests_kept)||0, cap=(def==null?TROWS:def);
+  var on=!!open&&kept>cap;
+  return {label:(on?tt("只看最近","show fewer"):tt("显示全部","show all"))+
+                 (kept>cap?" ("+num(kept)+")":""),
+          visible:kept>cap, open:on, kept:kept}
+}
 function renderMonitor(){
   var bar=document.getElementById("mon-bar");
   var chip=document.getElementById("mon-chip");
@@ -1602,8 +1683,19 @@ function renderMonitor(){
   var sh=monTotals(d);
   if(d.totals&&d.totals.requests){if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}}
   else setTxt(strip,sh);
-  var rh=monRows(d,TROWS);if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
-  setTxt(hint,monRowsHint(d,TROWS));
+  var wr=mergedRows(d,_wide&&_wide.requests),sw=speedRows(wr,_widewin),rr=speedRange(sw);
+  var rh=monRows({requests:wr,requests_kept:(d&&d.requests_kept)||0,hardware:d&&d.hardware},TROWS);
+  if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
+  setTxt(hint,monRowsHint({requests:wr,requests_kept:(d&&d.requests_kept)||0},TROWS));
+  var wb=document.getElementById("mon-showall");
+  if(wb){
+    var bb=showAllBtn(d,SHOWALL);
+    var disp=bb.visible?"":"none";
+    if(wb._d!==disp){wb._d=disp;wb.style.display=disp}
+    if(wb._v!==bb.label){wb._v=bb.label;wb.textContent=bb.label}
+  }
+  var swb=document.getElementById("mon-speed");
+  if(swb){var sh2=widePanel(rr);if(swb._h!==sh2){swb._h=sh2;swb.innerHTML=sh2}}
   paintHealth(d,hw,ramPct(d));
   paintQueue();
   paintCache();
@@ -1997,6 +2089,7 @@ function selectModel(name,quiet){
   selName=name;
   mon.data=null;MONTS=0;
   _v1st=null;_v1fail=0;capMaxQ=null;   // the queue face re-probes for the new model
+  _wide=null;_widefail=0;_widewin=null;_widekey=null;SHOWALL=false;  // the run window is per-model truth
   if(_mcp1)fetchMcp();                 // the MCP list is per-model truth — refetch on switch
   if(_heat1){_heatshow=0;_heatdata=null;_heatstale=0;paintHeat();fetchHeat()}  // the heat face too (hidden until the new model proves configured)
   pollMetrics();

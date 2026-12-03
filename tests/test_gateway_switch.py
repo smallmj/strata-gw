@@ -789,11 +789,13 @@ try:
        'id="seg-bg"', 'id="vid-sound"', "stratagw.bgmode", "stratagw.bgsound",
        "#bgstage.solo", "#bgstage{position:fixed;inset:0", 'id="ctlbar"')),
        "T48 video bg controls (off/bg/solo + sound) + fixed full-viewport stage in page")
-    ok(all(p in h2 for p in ("var TROWS=10", "class=\"phr\"", "min-height:3.4em",
-       "min-height:1.5em", "CFGNOTE", "表内显示最近 "))
-       and "slice(0,12)" not in h2 and "最近 12 条" not in h2
+    ok(all(p in h2 for p in ("var TROWS=12", "class=\"phr\"", "min-height:3.4em",
+       "min-height:1.5em", "CFGNOTE", "表内显示最近 ", 'id="mon-showall"',
+       'id="mon-speed"', "requests=all"))
+       and "slice(0,12)" not in h2 and "var TROWS=10" not in h2
        and 'colspan="9" style="text-align:center' not in h2,
-       "T49 monitor table pinned to 10 rows (placeholders keep height stable; no jump on chip click)")
+       "T49 the monitor table defaults to the newest dozen, with the run-window toggle"
+       " and the widened pull riding the catch-all (no fixed slice)")
 
     # ---- T51 (Phase 11 + T1 truth-up #16): engine endpoint degradation ----
     # v0.2.16 truth: /props and /slots are REAL endpoints (pinned below at

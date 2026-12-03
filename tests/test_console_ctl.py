@@ -1579,7 +1579,8 @@ for _key in sorted(_gold):
 
 _PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend", "cacheTile", "ramTile",
            "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
-           "modelTile", "modelRow", "modelRowPh")
+           "modelTile", "modelRow", "modelRowPh",
+           "mergedRows", "speedRows", "speedRange", "widePanel", "showAllBtn")
 _pb = {}
 for _pn in _PANELS:
     _pb[_pn] = _ph.fn_src(js, _pn)
@@ -1636,17 +1637,17 @@ ok("需 psutil" in _mt2 and "\u2013" in _mt2 and "262144" not in _mt2,
 _mtph = _pn_eq("monTilesPh", [], "nometrics", "mon")
 ok("载入后点亮" in _mtph and 'viewBox="0 0 100 32"' in _mtph,
    "P4f the no-metrics face is a panel too: placeholder tiles, same band rows")
-_rows = _pn_eq("monRows", [_hbusy, 10], "busy", "mon-tb")
+_rows = _pn_eq("monRows", [_hbusy, 12], "busy", "mon-tb")
 ok(_rows.count("<tr>") == 3 and "91.2%" in _rows and "+8.4% PCIe" in _rows,
    "P4g the retained rows and the hit-rate face render as before")
 ok("16:00" in _rows and 'class="fin len"' in _rows and 'class="fin stop"' in _rows,
    "P4h row times ride tstr() over the engine epoch; finish codes keep their words")
-_pn_eq("monRows", [_hsparse, 10], "sparse", "mon-tb")
-_pn_eq("monRows", [_hbusy, 10], "busy", "mon-tb", lang="en")
-_hint = _pn_eq("monRowsHint", [_hbusy, 10], "busy", "mon-hint")
-ok("留存 44 条" in _hint and "最近 10" in _hint,
+_pn_eq("monRows", [_hsparse, 12], "sparse", "mon-tb")
+_pn_eq("monRows", [_hbusy, 12], "busy", "mon-tb", lang="en")
+_hint = _pn_eq("monRowsHint", [_hbusy, 12], "busy", "mon-hint")
+ok("留存 44 条" in _hint and "最近 12" in _hint,
    "P4i the run-window note states the count the engine itself keeps")
-_pn_eq("monRowsHint", [_hsparse, 10], "sparse", "mon-hint")
+_pn_eq("monRowsHint", [_hsparse, 12], "sparse", "mon-hint")
 _tot = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip")
 ok("11月24日 10:26" in _tot and "<b>12</b> 次请求" in _tot and "<b>19,000</b>" in _tot,
    "P4j the totals line names the window it speaks for, engine numbers only")
@@ -1717,7 +1718,14 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("每次请求的平均进出","mean in/out per request"),
           ("prompt 中来自复用的比例","of prompt tokens reused"),
           ("引擎自报","as the engine reports"),
-          ("读入中","reading"), ("生成中","answer"), ("余量","free"))
+          ("读入中","reading"), ("生成中","answer"), ("余量","free"),
+          ("显示全部","show all"), ("只看最近","show fewer"),
+          ("最低 ","min "), (" · 最高 "," · max "),
+          ("显示全部","show all"), ("只看最近","show fewer"),
+          ("解码 最低·最高","decode min·max"), ("预填 最低·最高","prefill min·max"),
+          ("样本","samples"), ("保留窗口 · 引擎自报上限","retained window · engine-capped"),
+          ("保留窗口内最慢/最快的解码速度（派生）","slowest/fastest decode in the retained window (derived)"),
+          ("保留窗口内最慢/最快的预填速度（派生）","slowest/fastest prefill in the retained window (derived)"))
 ok(_tpairs(_psrc, _pcopy),
    "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
 # P6 the anchor: the board now opens with the model card, and the card is the
@@ -1741,6 +1749,58 @@ ok("v0.1.40" in _mrs and " 上下文" not in _mrs,
 _mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
 ok(_mrp.count(">" + _DASH + "<") >= 8 and "载入后点亮" in _mrp,
    "P6g the pre-load face carries the same eight cells, every figure quiet")
+# W series (T4): the run window — the engine's own retained count drives the
+# table size, the widened pull merges rows without inventing them, and the
+# min/max are arithmetic over the rows the engine reported (ADR-0002).
+_pre4 = json.load(io.open(os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t4.json"),
+                          encoding="utf-8"))
+_tb_new = (_gold.get("busy|zh") or {}).get("mon-tb") or ""
+_tb_old = (_pre4.get("busy|zh") or {}).get("mon-tb") or ""
+ok(_tb_new.count("<tr>") == _tb_old.count("<tr>") == 3,
+   "W1 the busy face has fewer requests than either cap, so the table itself did not grow")
+_hint_new = (_gold.get("busy|zh") or {}).get("mon-hint") or ""
+ok("44" in _hint_new and "12" in _hint_new and "10" not in _hint_new,
+   "W2 the hint states the engine kept 44 and the board shows the newest 12")
+_mr3 = _ph.panel(js, "mergedRows", [_hbusy, _hbusy["requests"]])[0]
+ok(len(_mr3) == 3, "W3a no widened pull: the merged set is exactly the payload rows")
+_wide3 = [dict(_hbusy["requests"][0]),
+          {"id": 91, "time": 1764000060.0, "finish": "stop", "prompt_tokens": 10,
+           "reused": 5, "output_tokens": 2, "prompt_ms": 100.0, "decode_ms": 500.0,
+           "decode_tok_s": 4.0, "duration_s": 1.0, "hit_rate": 0.5}]
+_mr4 = _ph.panel(js, "mergedRows", [_hbusy, _wide3])[0]
+ok(len(_mr4) == 4 and _mr4[0]["id"] == 91,
+   "W3b widened rows join the set, newest first")
+_mr5 = _ph.panel(js, "mergedRows", [_hbusy, list(_hbusy["requests"])[::-1]])[0]
+ok(len(_mr5) == 3, "W3c merging a payload with itself adds no phantom rows")
+_bb = _ph.panel(js, "showAllBtn", [_hbusy, False, 12])[0]
+ok(_bb["visible"] and "显示全部" in _bb["label"] and "44" in _bb["label"],
+   "W0a a bigger retained window shows the toggle with the engine own count")
+_bb2 = _ph.panel(js, "showAllBtn", [_hbusy, True, 12])[0]
+ok(_bb2["open"] and "只看最近" in _bb2["label"], "W0b the open face reads show-fewer")
+_bb3 = _ph.panel(js, "showAllBtn", [dict(_hbusy, requests_kept=3), True, 12])[0]
+ok(not _bb3["visible"] and not _bb3["open"] and "(" not in _bb3["label"],
+   "W0c a small window hides the toggle: the board never invents a count")
+_sr = _ph.panel(js, "speedRange", [_hbusy["requests"]])[0]
+ok(abs(_sr["decode"]["min"] - 41.6) < 0.05 and abs(_sr["decode"]["max"] - 45.7) < 0.05
+   and _sr["decode"]["n"] == 3,
+   "W4a the decode span is the slowest/fastest of the reported rows, not a guess")
+ok(_sr["prefill"]["n"] == 3 and _sr["prefill"]["min"] > 0,
+   "W4b the prefill span comes from fresh tokens over the engine prompt time")
+_sr0 = _ph.panel(js, "speedRange", [[]])[0]
+ok(_sr0["decode"] is None and _sr0["prefill"] is None,
+   "W4c no samples → no span, never a zero-width one")
+_wp = _ph.panel(js, "widePanel", [_sr])[0]
+ok("41.6" in _wp and "45.7" in _wp and "3" in _wp and "派生" in _wp,
+   "W5 the span is labelled as derived and the sample count is the engine rows")
+_wp0 = _ph.panel(js, "widePanel", [_sr0])[0]
+ok(_wp0.count(">–<") >= 2, "W5b an empty window reads as a dash in both spans")
+ok('id="mon-showall"' in html and '"mon.showall"' in i18njs,
+   "W6 the show-all control ships with its static label in the word source")
+_sw = _fn_src(js, "fetchWide")
+ok(bool(_sw) and "requests=all" in _sw and "_widefail" in _sw and "setInterval" not in _sw,
+   "W7 the widened pull is one on-demand fetch, fail-and-stop, no timer")
+ok(js.count("_widefail=0") >= 3, "W7b events re-arm it: token save, lifecycle op, model switch")
+
 # T6 the context tile is one bar in four parts, and a part never invented.
 _cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
 ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
@@ -1774,7 +1834,7 @@ for _pn in sorted(_pb):
     ok(not _bad, "P5b " + _pn + " keeps every Chinese literal inside a tt() pair: "
        + str(_bad[:3]))
 
-# P7 the deliberate face changes, named instead of hidden — three slices have
+# P7 the deliberate face changes, named instead of hidden — four slices have
 # changed the board on purpose: T3 added the anchor row (inside #mon), T6 re-drew
 # the context tile (inside #mon), T8 restated the parking-cache card (#mon-cbody).
 # Everything else, on every one of the eight faces, is byte-ident across the four
@@ -1784,11 +1844,14 @@ for _pn in sorted(_pb):
 # P7 runs BEFORE the verdict, because a tripwire behind sys.exit is no tripwire.
 _p7a = os.path.join(ROOT, "tests", "fixtures", "monitor_face_anchor_golden.json")
 _p7b = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t8.json")
+_p7c = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t4.json")
 ok(os.path.isfile(_p7a), "P7a the anchor-only golden is kept beside the live one")
 ok(os.path.isfile(_p7b), "P7b the pre-T8 golden is kept beside the live one")
-if os.path.isfile(_p7a) and os.path.isfile(_p7b):
+ok(os.path.isfile(_p7c), "P7c the pre-T4 golden is kept beside the live one")
+if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c):
     _anch = json.load(io.open(_p7a, encoding="utf-8"))
     _pre8 = json.load(io.open(_p7b, encoding="utf-8"))
+    _pre4 = json.load(io.open(_p7c, encoding="utf-8"))
     # the lines T6 replaced, spelled out one by one: the one-bar ctx fill and the
     # widths it carried (busy/off faces had a bar; the sparse face an empty one).
     # The four-segment bar draws its own widths, so these exact lines are gone.
@@ -1825,6 +1888,22 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b):
                     if _w in _t8x and _w not in _now:
                         _p7bad[_k + "/" + _eid] = "parking word lost: " + _w
                 continue
+            if _eid in ("mon-tb", "mon-hint", "mon-speed"):
+                # T4 declared cells: the run window (the newest dozen, the
+                # toggle, the derived spans). mon-speed is new with T4, so only
+                # table and hint have a pre-T4 face to be unchanged against.
+                if _eid != "mon-speed":
+                    _t4 = _pre4.get(_eid) or ""
+                    if _t4 and _t4 != _t8x:
+                        _p7bad[_k + "/" + _eid] = "this cell moved between T8 and T4"
+                    if _t4 and _t4 == _now and "44" in _t4:
+                        _p7bad[_k + "/" + _eid] = "the run window change did not land"
+                else:
+                    if not _now or "样本" not in _now:
+                        _p7bad[_k + "/" + _eid] = "the span card did not ship its own id"
+                if _t8x and _eid != "mon-speed" and _t8x != _anc and _eid in ("mon-tb", "mon-hint"):
+                    _p7bad[_k + "/" + _eid] = "this cell moved before T4 too"
+                continue
             if _eid != "mon":
                 if _now != _anc or _now != _t8x or _now != _p3x:
                     _p7bad[_k + "/" + _eid] = "moved outside the three declared faces"
@@ -1839,7 +1918,7 @@ if os.path.isfile(_p7a) and os.path.isfile(_p7b):
                     break
             if _now != _t8x:
                 _p7bad[_k + "/mon"] = "the tiles moved along with the cache card"
-    ok(not _p7bad, "P7 only the anchor row, the context tile and the parking-cache card"
+    ok(not _p7bad, "P7 only the anchor row, the context tile, the parking-cache card, the run window"
        + " moved; every other board line is byte-ident to the three earlier goldens"
        + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
 
