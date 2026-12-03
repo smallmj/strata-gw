@@ -1278,7 +1278,8 @@ function modelTile(k,val,sub,ph){
 }
 function modelRow(d,loaded){
   var eng=(d&&d.engine)||{},t=(d&&d.totals)||{},st=(d&&d.hardware_static)||{};
-  var win=eng.max_context?kfmt(eng.max_context)+tt(" 上下文"," context"):"–";
+  var win=eng.max_context?kfmt(eng.max_context):"–";
+  var winSub=eng.max_context?tt("上下文 · 引擎自报","context · as the engine reports"):"";
   var ver=eng.version?("v"+eng.version):"–";
   var decAvg=(t.decode_ms&&t.output_tokens)?fnum(t.output_tokens/(t.decode_ms/1000),1)+" t/s":"–";
   var readTok=(t.prompt_tokens||0)-(t.reused||0);
@@ -1286,11 +1287,12 @@ function modelRow(d,loaded){
   var perreq=t.requests?(kfmt((t.prompt_tokens||0)/t.requests)+tt(" 进"," in")+" · "+
               kfmt((t.output_tokens||0)/t.requests)+tt(" 出"," out")):"–";
   var reuse=(t.prompt_tokens>0)?Math.round(100*(t.reused||0)/t.prompt_tokens)+"%":"–";
-  var winSince=t.since?tstr(t.since).slice(0,5)+tt(" 起"," since"):"–";
-  var winN=t.requests?(num(t.requests)+tt(" 请求"," reqs")):"";
+  var winSince=t.since?tstr(t.since).slice(0,5):"–";
+  var winLab=tt("起","since")+" · ";
+  var winN=t.requests?(winLab+num(t.requests)+tt(" 请求"," reqs")):"";
   var by={};
   by.name=modelTile("name",(loaded!==false&&eng.model)?esc(eng.model):"–",st.gpu_name?esc(st.gpu_name):"",false);
-  by.ctxwin=modelTile("ctxwin",win,"",false);
+  by.ctxwin=modelTile("ctxwin",win,winSub,false);
   by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
   by.decavg=modelTile("decavg",decAvg,tt("生成 token / 解码时长","generated tok over decode time"),false);
   by.preavg=modelTile("preavg",preAvg,tt("只数真正读入的 token","tokens actually read"),false);
@@ -1628,7 +1630,7 @@ function speedRange(rows){
 }
 function widePanel(rr){
   function one(x,d,unit){
-    return x?(tt("最低 ","min ")+fnum(x.min,d)+tt(" · 最高 "," · max ")+fnum(x.max,d)+unit):"";
+    return x?(fnum(x.min,d)+" – "+fnum(x.max,d)+unit):"";
   }
   var h="";
   h+='<div class="stat na" title="'+esc(tt("保留窗口内最慢/最快的解码速度（派生）","slowest/fastest decode in the retained window (derived)"))+'">'+
@@ -1661,7 +1663,7 @@ function fetchWide(){
    the GPU tile, one line per card, and say nothing at all when it does not. */
 function gpuSub(d){
   var hw=(d&&d.hardware)||{},g=hw.gpus||[];
-  if(g.length<2)return ;
+  if(g.length<2)return "";
   var out='<div class="gpusub">';
   g.forEach(function(c){
     if(!c)return;
@@ -1691,7 +1693,7 @@ function pcieWeak(hw){
 }
 function pcieHead(hw){
   var b=pcieWeak(hw);
-  if(!b)return ;
+  if(!b)return "";
   var gen=(b.pcie_gen!=null?('Gen'+b.pcie_gen):"?")+'/Gen'+(b.pcie_gen_max!=null?b.pcie_gen_max:"?");
   var wid='x'+(b.pcie_width!=null?b.pcie_width:"?")+'x'+(b.pcie_width_max!=null?b.pcie_width_max:"?");
   var who=(b.index!=null)?(tt("卡 ","card ")+b.index+": "):"";

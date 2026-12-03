@@ -1735,7 +1735,7 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("上下文窗口","context window"), ("引擎版本","engine version"),
           ("解码 运行均值","decode run avg"), ("预填 运行均值","prefill run avg"),
           ("每次请求","per request"), ("前缀复用","prefix reuse"),
-          ("统计窗口","run window"), (" 上下文"," context"), (" 起"," since"),
+          ("统计窗口","run window"), ("上下文 · 引擎自报","context · as the engine reports"),
           (" 进"," in"), (" 出"," out"), (" 请求"," reqs"),
           ("生成 token / 解码时长","generated tok over decode time"),
           ("只数真正读入的 token","tokens actually read"),
@@ -1747,7 +1747,7 @@ _pcopy = (("解码速度", "decode speed"), ("预填速度", "prefill speed"),
           ("PCIe 最弱链路 ","weakest PCIe link "),
           ("（低于该卡槽位能力）"," (below this card slot capability)"),
           ("显示全部","show all"), ("只看最近","show fewer"),
-          ("最低 ","min "), (" · 最高 "," · max "),
+          ("起","since"), (" 请求"," reqs"),
           ("显示全部","show all"), ("只看最近","show fewer"),
           ("解码 最低·最高","decode min·max"), ("预填 最低·最高","prefill min·max"),
           ("样本","samples"), ("保留窗口 · 引擎自报上限","retained window · engine-capped"),
@@ -1762,7 +1762,8 @@ ok(os.path.isfile(_oldp), "P6a the pre-anchor golden is kept beside the live one
 _pre = json.load(io.open(_oldp, encoding="utf-8")) if os.path.isfile(_oldp) else {}
 _DASH = "\u2013"
 _mr = _ph.panel(js, "modelRow", [_hbusy, True])[0] or ""
-ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and "262.1K 上下文" in _mr,
+ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and ">262.1K<" in _mr
+   and "上下文 · 引擎自报" in _mr,
    "P6c the card speaks the engine model, engine version and context window")
 ok(">41.6 t/s<" in _mr and ">54%<" in _mr and ">3.4K 进 · 1.5K 出<" in _mr
    and ">463 t/s<" in _mr,
@@ -1863,7 +1864,7 @@ ok(_pw0 is None, "K40d a link at its capability raises no note")
 _phx = _ph.panel(js, "pcieHead", [_hoff["hardware"]])[0] or ""
 ok("Gen3/Gen4" in _phx and "x8x16" in _phx and "卡 1" in _phx,
    "K40e the headline states the link against its capability, per card")
-ok(not _ph.panel(js, "pcieHead", [_hsparse["hardware"]])[0],
+ok(_ph.panel(js, "pcieHead", [_hsparse["hardware"]])[0] == "",
    "K40f no weak link, no headline")
 ok("最弱链路" in _phx, "K40g the note is bilingual copy, not a machine name")
 

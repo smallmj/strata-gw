@@ -1,0 +1,892 @@
+<!doctype html><html lang=zh><head><meta charset=utf-8><title>strata-gw monitor board - captured faces</title><style>/* One token system: surfaces, a four-rung status ladder (ok/warn/err/na),
+   brand hues re-inked per theme, and the local numeric typeface — no CDN. */
+@font-face{font-family:"JetBrains Mono";src:url("router/assets/jbmono-latin.woff2") format("woff2");
+  font-weight:1 800;font-style:normal;font-display:swap}
+:root{
+  --bg1:#070b14; --bg2:#0c1322; --fg:#e8eef8; --muted:#a9b8cc; --line:rgba(148,163,184,.22);
+  --card:rgba(15,23,40,.66); --cardbg:#0f1728; --shadow:0 20px 50px -20px rgba(0,0,0,.65);
+  --pop:#131c2f; --popsec:#182438; --popdrw:#1d2a41; --popfield:#0f1728;
+  --ok:#34d399; --warn:#e0a53c; --err:#f87171; --na:#7c8ca3; --dim:#7d8fa6;
+  --q:#22d3ee; --s:#f472b6; --read:#818cf8;
+  --font-num:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  --r-lg:20px; --r-md:12px; --r-sm:8px;
+  --sp-sm:16px; --sp-md:24px; --sp-lg:40px;
+  --bgm1:rgba(7,11,20,.82); --bgm2:rgba(7,11,20,.46);
+}
+html[data-theme=light]{
+  /* A standalone palette (industrial slate + re-inked brand hues), not an inversion:
+     every token below was measured against #FFF/#EEF2F8 at >=4.5:1 for small text. */
+  --bg1:#eef2f8; --bg2:#f8fafd; --fg:#111a2b; --muted:#44536a; --line:rgba(71,85,105,.30);
+  --card:rgba(255,255,255,.88); --cardbg:#ffffff; --shadow:0 18px 44px -24px rgba(15,23,42,.30);
+  --pop:#ffffff; --popsec:#f3f7fc; --popdrw:#e9eff8; --popfield:#ffffff;
+  --q:#0c7090; --s:#b03d72; --read:#4453c9;
+  --ok:#0d6e46; --warn:#8f5d10; --err:#b93535; --na:#62718a; --dim:#59697f;
+  --bgm1:rgba(238,242,248,.88); --bgm2:rgba(238,242,248,.62);
+}
+*{box-sizing:border-box}
+button{white-space:nowrap}
+:focus-visible{outline:2px solid color-mix(in srgb,var(--q) 75%,transparent);outline-offset:2px}
+/* light-only corrections: surfaces authored for dark need re-inking on white */
+html[data-theme=light] .blobs i{opacity:.10}
+html[data-theme=light] .cfback{background:repeating-linear-gradient(135deg,transparent 0 12px,rgba(15,23,42,.05) 12px 24px),
+  linear-gradient(135deg,#e7ecf4,#f4f7fb)}
+html[data-theme=light] .cfback b{color:var(--muted)}
+html[data-theme=light] .card::after{background:linear-gradient(105deg,transparent 42%,rgba(15,23,42,.05) 50%,transparent 58%)}
+html[data-theme=light] .tile{box-shadow:0 12px 26px -20px rgba(15,23,42,.4)}
+body{margin:0;min-height:100vh;color:var(--fg);overflow-x:hidden;
+  font-family:system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
+  background:linear-gradient(155deg,var(--bg1),var(--bg2) 60%);
+  transition:background .6s ease,color .6s ease}
+#fx{position:fixed;inset:0;z-index:0;pointer-events:none}
+/* ---------------- 本页循环视频 (bg-loop.mp4) ---------------- */
+#bgstage{position:fixed;inset:0;z-index:0;display:none;pointer-events:none;background:#04060c}
+#bgstage.on{display:block}
+#bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5}
+#bgmask{position:absolute;inset:0;background:linear-gradient(180deg,var(--bgm1) 0%,var(--bgm2) 48%,var(--bgm1) 100%)}
+#bgstage.solo{display:flex;align-items:center;justify-content:center;z-index:80;pointer-events:auto;background:rgba(4,6,12,.88)}
+#bgstage.solo #bgvid{position:static;width:min(92vw,146vh);height:auto;max-height:82vh;object-fit:contain;opacity:1;border-radius:14px;box-shadow:0 30px 80px -18px rgba(0,0,0,.85)}
+#bgstage.solo #bgmask{display:none}
+#bgstage.solo::after{content:"点击空白处或按 Esc 退出单独播放";position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);
+  font-size:.74rem;letter-spacing:.12em;color:rgba(226,232,240,.66);pointer-events:none}
+.blobs{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.blobs i{position:absolute;width:52vmax;height:52vmax;border-radius:50%;filter:blur(90px);opacity:.16;
+  animation:drift 26s ease-in-out infinite alternate}
+.blobs i:nth-child(1){background:radial-gradient(circle,var(--q),transparent 60%);left:-16vmax;top:-18vmax}
+.blobs i:nth-child(2){background:radial-gradient(circle,var(--s),transparent 60%);right:-18vmax;bottom:-20vmax;animation-delay:-13s}
+@keyframes drift{from{transform:translate3d(0,0,0)}to{transform:translate3d(6vmax,4vmax,0) scale(1.15)}}
+.wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:34px 22px 80px}
+header{position:relative;display:flex;align-items:center;gap:12px;flex-wrap:wrap;animation:rise .6s .05s both}
+#ctlbar{position:sticky;top:0;z-index:60;flex-wrap:nowrap;overflow:visible;margin:0 -22px;padding:9px 22px;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;
+  background:linear-gradient(135deg,var(--q),var(--s));box-shadow:0 0 26px -4px var(--q)}
+.logo svg{width:22px;height:22px;fill:#05121f}
+h1{margin:0;font-size:1.12rem;letter-spacing:.14em}
+h1 small{display:block;font-size:.66rem;color:var(--muted);letter-spacing:.3em;font-weight:400;margin-top:3px}
+.spacer{flex:1}
+#gpuhold{display:flex;align-items:center;gap:10px;font-size:.78rem;color:var(--muted);
+  border:1px solid var(--line);border-radius:999px;padding:8px 14px;background:var(--card);
+  backdrop-filter:blur(10px);animation:rise .6s .12s both}
+#gpuhold b{color:var(--fg);font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+#gpuhold .bar{width:110px;height:7px;border-radius:4px;background:rgba(148,163,184,.22);overflow:hidden}
+#gpuhold .bar i{display:block;height:100%;width:0;border-radius:4px;
+  background:linear-gradient(90deg,var(--ok),var(--q));transition:width .8s ease}
+#gpubtns{display:inline-flex;align-items:center;gap:8px;padding-left:12px;margin-left:2px;
+  border-left:1px solid var(--line)}
+.cbtn{font:inherit;font-size:.7rem;padding:.3rem .62rem;border-radius:8px;
+  border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;transition:all .25s}
+.cbtn:hover:not(:disabled){border-color:var(--q);color:var(--q);transform:translateY(-1px)}
+.cbtn.danger:hover:not(:disabled){border-color:var(--err);color:var(--err)}
+.cbtn:disabled{opacity:.55;cursor:default;color:var(--na)}
+.cbtn.busy{border-color:var(--q);color:var(--q);animation:pulse 1.6s ease-in-out infinite}
+#theme{width:40px;height:40px;border-radius:13px;border:1px solid var(--line);background:var(--card);
+  color:var(--fg);cursor:pointer;display:grid;place-items:center;transition:transform .3s;animation:rise .6s .19s both}
+#theme:hover{transform:rotate(18deg) scale(1.06)}
+#theme svg{width:19px;height:19px;fill:var(--fg)}
+#theme .moon{display:none}
+html[data-theme=light] #theme .sun{display:none}
+html[data-theme=light] #theme .moon{display:inline}
+#gwbanner{margin:10px 16px 0;padding:.6rem .9rem;border:1px solid var(--warn);border-radius:11px;
+  background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-size:.78rem}
+#relbar{margin:10px 16px 0;padding:.6rem .9rem;border:1px solid var(--warn);border-radius:11px;
+  background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-size:.78rem}
+#relbar a{color:inherit}
+#relbar button{border:0;background:none;color:inherit;cursor:pointer;font-size:.9rem}
+.hero{margin:22px 0 4px;animation:rise .6s .24s both}
+.hero p{margin:0 0 12px;font-size:.98rem;line-height:1.7;color:var(--fg)}
+.hero p b{color:var(--q)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips span{font-size:.7rem;letter-spacing:.06em;padding:.3rem .8rem;border-radius:999px;
+  border:1px solid var(--line);background:var(--card);color:var(--muted);animation:rise .5s both}
+.chips span:nth-child(2){animation-delay:.05s}.chips span:nth-child(3){animation-delay:.1s}
+.chips span:nth-child(4){animation-delay:.15s}.chips span:nth-child(5){animation-delay:.2s}
+.chips span:nth-child(6){animation-delay:.25s}
+.lead{color:var(--muted);font-size:.88rem;line-height:1.65;margin:14px 0 26px;animation:rise .6s .28s both}
+.lead b{color:var(--fg)}
+.lead a{color:var(--q)}
+#ctlbar .seg{margin-bottom:0}
+#ctlbar .seg button{padding:.34rem .75rem;font-size:.7rem}
+#ctlbar .cbtn{font-size:.7rem;padding:.34rem .8rem}
+h2.sec{display:flex;align-items:baseline;gap:12px;margin:var(--sp-lg) 0 var(--sp-sm);font-size:.82rem;scroll-margin-top:76px;
+  letter-spacing:.22em;color:var(--muted);font-weight:600;animation:rise .6s both}
+h2.sec::before{content:"";width:26px;height:2px;border-radius:2px;flex:none;
+  background:linear-gradient(90deg,var(--q),var(--s))}
+h2.sec em{font-style:normal;font-size:.66rem;letter-spacing:.28em;color:var(--dim)}
+#cardwrap{overflow:hidden}
+#cards{position:relative;min-height:300px;transition:height .35s ease}
+#cardnav{display:flex;align-items:center;gap:12px;margin:16px 2px 0}
+#cprev,#cnext{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:var(--card);
+  color:var(--fg);font-size:1.25rem;line-height:1;cursor:pointer;transition:all .25s}
+#cprev:hover,#cnext:hover{border-color:var(--q);color:var(--q)}
+#pdots{display:flex;gap:8px;flex:1;justify-content:center}
+#pdots .dot{width:10px;height:10px;padding:0;border-radius:50%;border:1px solid var(--line);
+  background:transparent;cursor:pointer;transition:all .3s}
+#pdots .dot.on{background:linear-gradient(135deg,var(--q),var(--s));border-color:transparent;transform:scale(1.15)}
+.card.orphan{opacity:.78}
+.card.orphan .art img{filter:grayscale(.7) drop-shadow(12px 6px 16px rgba(0,0,0,.34))}
+.acts .ghostbtn{border-color:color-mix(in srgb,var(--ac) 55%,var(--line))}
+.acts .ghostbtn:hover{border-color:var(--ac);color:var(--ac)}
+.card{position:relative;border:1px solid var(--line);border-radius:20px;background:var(--card);
+  backdrop-filter:blur(12px);box-shadow:var(--shadow);padding:20px 22px 18px;overflow:hidden;
+  transition:transform .35s cubic-bezier(.2,.7,.3,1),box-shadow .35s,border-color .35s;
+  animation:rise .65s both;display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px;min-height:660px}
+.card:nth-child(1){animation-delay:.30s}
+.card:nth-child(2){animation-delay:.42s}
+.card:nth-child(3){animation-delay:.54s}
+.card:hover{transform:translateY(-5px)}
+.card::before{content:"";position:absolute;left:0;top:0;height:3px;width:100%;
+  background:linear-gradient(90deg,var(--ac),transparent 70%)}
+.card::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.09) 50%,transparent 58%);
+  transform:translateX(-130%);transition:transform 1.1s ease}
+.card:hover::after{transform:translateX(130%)}
+.card[data-accent=q]{--ac:var(--q)}
+.card[data-accent=s]{--ac:var(--s)}
+.card:hover{border-color:var(--ac);box-shadow:0 24px 55px -18px var(--ac),var(--shadow)}
+.card{background-image:radial-gradient(135% 80% at 9% 34%,color-mix(in srgb,var(--ac) 15%,transparent),color-mix(in srgb,var(--ac) 4%,transparent) 34%,transparent 58%)}
+.art{position:relative;align-self:stretch;margin:-20px 2px -18px -22px;background:transparent}
+.artfill{position:absolute;inset:-36px;z-index:0;background:center/cover no-repeat;
+  filter:blur(30px) saturate(1.2) brightness(.72);opacity:.55;border-radius:14px}
+.art img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:contain;object-position:50% 50%;display:block;opacity:0;
+  transition:opacity .8s,transform .5s cubic-bezier(.2,.7,.3,1);filter:drop-shadow(12px 6px 16px rgba(0,0,0,.34))}
+.art img.landed{opacity:1}
+.card:hover .art img.landed{transform:translateY(-5px)}
+.art::before{content:"";position:absolute;left:16%;right:18%;bottom:-20px;height:52px;border-radius:50%;
+  background:radial-gradient(closest-side,color-mix(in srgb,var(--ac) 24%,transparent),transparent);filter:blur(12px)}
+.art-ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:8px;text-align:center;padding:10px;color:var(--muted)}
+.art-ph .nick{font-size:.86rem;font-weight:700;letter-spacing:.12em;color:var(--ac)}
+.art-ph .who{font-size:.68rem;line-height:1.55;padding:0 6px}
+.art-ph .pend{font-size:.6rem;letter-spacing:.3em;color:var(--dim);margin-top:4px}
+.art-ph i{width:34px;height:34px;border-radius:50%;border:1px solid var(--ac);position:relative;
+  animation:pulse 2.8s ease-in-out infinite}
+.art-ph i::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;
+  font-style:normal;color:var(--ac);font-size:.95rem}
+.cbody{min-width:0;position:relative;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.72,.22,1)}
+.card{perspective:1500px}
+.card.flipped .cbody{transform:rotateY(180deg)}
+.card.flipped{grid-template-columns:minmax(0,1fr)}
+.card.flipped .art{display:none}
+.cfront{backface-visibility:hidden;display:flex;flex-direction:column;position:relative}
+.cfront::before{content:"";position:absolute;inset:-6px -14px;pointer-events:none;z-index:0;opacity:.045;
+  background:repeating-linear-gradient(90deg,var(--ac) 0 1px,transparent 1px 30px),
+             repeating-linear-gradient(0deg,var(--ac) 0 1px,transparent 1px 30px)}
+.cfront::after{content:"";position:absolute;left:-14px;right:-14px;top:-130px;height:110px;
+  pointer-events:none;z-index:0;opacity:.05;background:linear-gradient(180deg,transparent,var(--ac) 45%,transparent);
+  animation:scanband 8s linear infinite}
+@keyframes scanband{from{transform:translateY(0)}to{transform:translateY(830px)}}
+.cfront>*{position:relative}
+.cback{position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg);
+  overflow-y:auto;display:none;padding:2px 6px 2px 2px;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ac,var(--q)) 55%,transparent) transparent}
+.card.facedown .cbody{transform:rotateY(180deg)}
+.cfback{position:absolute;inset:0;backface-visibility:hidden;transform:rotateY(180deg);display:none;
+  border-radius:14px;border:1px dashed var(--ac);
+  background:repeating-linear-gradient(135deg,transparent 0 12px,rgba(255,255,255,.035) 12px 24px),
+             linear-gradient(135deg,#0a0e16,#141c2c)}
+.card.facedown .cfback{display:block}
+.cfback b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  color:var(--ac);letter-spacing:.35em;font-size:.78rem;opacity:.85}
+.dkm{margin:8px 0 2px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.dkm>b{font-size:.82rem}
+.dkt{float:right;color:var(--ac);font-size:.8rem;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.dkf{display:flex;gap:8px;align-items:baseline;font-size:.74rem;color:var(--muted);
+  margin-top:5px;border-top:1px dashed var(--line);padding-top:5px}
+.dkf span{flex:1;min-width:0;word-break:break-all}
+.dkf em{font-style:normal;white-space:nowrap}
+.dkf.miss em{color:var(--err)}
+.dks{font-style:normal;color:var(--ac);white-space:nowrap}
+.cback::-webkit-scrollbar{width:9px}
+.cback::-webkit-scrollbar-track{background:transparent}
+.cback::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ac,var(--q)) 45%,transparent);border-radius:8px}
+.card.flipped .cback{display:block}
+.cback .prow{position:sticky;bottom:0;padding-top:10px;
+  background:linear-gradient(transparent,var(--cardbg) 30%)}
+#t-close{margin-left:auto;border-color:color-mix(in srgb,var(--ac) 55%,var(--line));color:var(--ac)}
+#t-close:hover{border-color:var(--ac);box-shadow:0 8px 20px -12px var(--ac)}
+#train-form{width:100%}
+.dhead{margin:0 0 12px}
+.dtitle{display:block;font-size:1.5rem;font-weight:900;letter-spacing:.5em;color:var(--ac);
+  text-shadow:0 0 18px color-mix(in srgb,var(--ac) 38%,transparent)}
+.dnick{margin:6px 0 0;font-size:1.6rem;line-height:1.45;font-weight:700;overflow-wrap:anywhere}
+.dsub{color:var(--muted);font-size:.76rem;margin-top:3px;overflow-wrap:anywhere}
+/* badge removed: state lives in the toggle button + state chip */
+@keyframes pulse{0%,100%{box-shadow:0 0 14px -2px var(--ok)}50%{box-shadow:0 0 26px 2px var(--ok)}}
+h4.mod{font-size:.7rem;letter-spacing:.22em;color:var(--muted);margin:16px 0 8px;font-weight:600}
+h4.mod::before{content:"";display:inline-block;width:14px;height:1px;background:var(--ac);vertical-align:middle;margin-right:8px}
+.specs{display:grid;gap:7px;margin:0}
+.specs .srow{display:flex;gap:12px;align-items:baseline;min-height:20px}
+.specs dt{color:var(--muted);font-size:.74rem;flex:none;width:auto;min-width:84px}
+.specs dd{margin:0;font-size:.9rem;font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums;flex:1;min-width:0;overflow-wrap:anywhere}
+@media (min-width:1040px){.specs{grid-template-columns:1fr 1fr;column-gap:30px}}
+.tags{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 4px}
+.tags span{font-size:.76rem;padding:.24rem .66rem;border-radius:999px;border:1px solid var(--line);color:var(--ac)}
+.prose{font-size:.88rem;line-height:1.7;color:var(--fg);margin:.35rem 0 0;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.orphanguide{margin:12px 0 0;padding:8px 10px;border:1px dashed var(--line);
+  border-radius:8px;color:var(--muted);font-size:.78rem}
+.addrow{text-align:center;margin:10px 0}
+.addrow #gw-add{padding:.5rem 1.4rem;border-radius:12px;border:1px dashed var(--line);
+  background:none;color:var(--ac);cursor:pointer;font-size:.95rem}
+.addrow #gw-add:hover{border-style:solid;background:color-mix(in srgb,var(--ac) 8%,transparent)}
+.addrow .rebadge{position:relative}
+.addrow .rebadge::after{content:"";position:absolute;top:-4px;right:-4px;width:10px;height:10px;
+  border-radius:50%;background:var(--err);box-shadow:0 0 0 2px var(--card)}
+#onboard{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,8,12,.86);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.onb-box{position:relative;max-width:600px;width:min(92vw,600px);padding:22px 24px;border-radius:14px;
+  border:1px solid var(--line);background:var(--card)}
+.onb-box::before{content:"";position:absolute;inset:0;border-radius:14px;pointer-events:none;opacity:.045;
+  background:repeating-linear-gradient(90deg,var(--ac) 0 1px,transparent 1px 30px),
+             repeating-linear-gradient(0deg,var(--ac) 0 1px,transparent 1px 30px)}
+.onb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.onb-head b{font-size:1.05rem}
+.onb-head button{border:0;background:none;color:var(--muted);font-size:1.2rem;cursor:pointer}
+.onb-row{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);
+  border-radius:10px;padding:10px 12px;margin:8px 0;font-size:.9rem}
+.onb-row svg{width:20px;height:20px;flex:0 0 20px;fill:var(--ac);margin-top:2px}
+.onb-row em{display:block;color:var(--muted);font-style:normal;font-size:.8rem;margin-top:3px}
+.onb-row .obpill{display:inline-block;padding:.15rem .6rem;border-radius:999px;font-size:.8rem;
+  border:1px solid var(--line);color:var(--muted)}
+.onb-row .obpill.ok{color:#7fd694}
+.onb-row .obpill.bad{color:var(--err)}
+.onb-cta{margin-top:16px;display:flex;align-items:center;gap:10px}
+.onb-act{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.onb-act input{flex:1;min-width:180px;padding:.4rem .6rem;border-radius:9px;border:1px solid var(--line);
+  background:var(--bg);color:var(--fg);font-size:.78rem}
+.onb-hmsg{display:block;margin-top:6px;font-size:.74rem;color:var(--muted)}
+.onb-cta .primary{background:linear-gradient(135deg,var(--ac,var(--q)),var(--fg));border:none;color:#05121f;
+  padding:.6rem 1.4rem;border-radius:12px;cursor:pointer;font-size:1rem}
+html[data-theme=light] .onb-cta .primary{color:#fff}
+#wiz{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;
+  background:rgba(6,8,12,.86);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.wiz-box{position:relative;width:min(96vw,980px);max-height:92vh;overflow:auto;padding:20px 24px;
+  border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.wiz-box::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.045;
+  background:repeating-linear-gradient(90deg,var(--ac) 0 1px,transparent 1px 30px),
+             repeating-linear-gradient(0deg,var(--ac) 0 1px,transparent 1px 30px)}
+.wiz-steps{display:flex;gap:8px;margin:6px 0 14px}
+.wstep{flex:1;text-align:center;padding:.5rem;border:1px solid var(--line);border-radius:10px;
+  color:var(--muted);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wstep.on{color:#05121f;background:linear-gradient(135deg,var(--ac,var(--q)),var(--fg));border-color:transparent}
+html[data-theme=light] .wstep.on{color:#fff}
+.wstep.done{border-color:var(--ac);color:var(--ac)}
+.wiz-body{position:relative}
+.wiz-cols{display:flex;gap:14px;align-items:stretch}
+.wiz-famcol{flex:0 0 42%;display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto;min-width:0}
+.wiz-tiercol{flex:1;display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto;min-width:0}
+@media (max-width:900px){.wiz-cols{flex-direction:column}}
+.famcard,.tiercard{text-align:left;border:1px solid var(--line);border-radius:10px;background:none;
+  color:var(--fg);padding:10px 12px;cursor:pointer;position:relative;overflow:hidden;
+  min-width:0;box-sizing:border-box}
+.famcard b,.tiercard b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.famcard b{padding-right:72px}
+.famcard p.fab,.tiercard p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.famcard{min-height:74px}.tiercard{min-height:92px}
+.famcard:hover,.tiercard:hover{border-color:var(--ac)}
+.famcard.on,.tiercard.on{border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}
+.famcard em.fby{color:var(--muted);font-style:normal;font-size:.75rem;margin-left:6px}
+.famcard p.fab,.tiercard p{color:var(--muted);font-size:.78rem;margin:4px 0 0}
+.expbadge{position:absolute;top:8px;right:8px;font-size:.68rem;color:var(--muted);
+  border:1px solid var(--line);border-radius:999px;padding:.1rem .5rem}
+.tmeta{display:flex;gap:12px;margin-top:6px;font-size:.78rem;color:var(--ac)}
+.wiz-err{border:1px dashed var(--err);color:var(--err);border-radius:10px;padding:10px 12px;font-size:.85rem}
+.pnote-bad{color:var(--err);font-weight:600}
+.wiz-hint{color:var(--muted);padding:14px;font-size:.85rem}
+.wiz-params{display:flex;flex-direction:column;gap:10px}
+.prm{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.prm label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+.prm select,.prm input[type=text],.prm input[type=number]{padding:.4rem .6rem;border-radius:8px;
+  border:1px solid var(--line);background:var(--bg);color:var(--fg);min-width:200px}
+.prm em{display:block;color:var(--muted);font-style:normal;font-size:.76rem;margin-top:5px}
+.wiz-log{background:#05070c;border:1px solid var(--line);border-radius:10px;color:#b9f5c5;
+  font-family:var(--font-num);font-size:.8rem;padding:10px 12px;min-height:220px;
+  max-height:52vh;overflow:auto;white-space:pre-wrap;margin:0}
+.wizchip{margin-left:10px;font-size:.75rem;color:var(--muted);border:1px solid var(--line);
+  border-radius:999px;padding:.15rem .7rem;cursor:pointer;white-space:nowrap}
+.wizchip:hover{color:var(--ac);border-color:var(--ac)}
+.demochip{margin-left:8px;font-size:.72rem;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);
+  border-radius:999px;padding:.14rem .6rem;white-space:nowrap;cursor:help;letter-spacing:.08em}
+.wizpill{margin:0 0 8px}
+.inf-tabs{display:flex;gap:8px;margin:0 0 14px}
+.itab{border:1px solid var(--line);background:none;color:var(--muted);border-radius:99px;
+  padding:.35rem 1.1rem;font-size:.78rem;cursor:pointer;white-space:nowrap;transition:color .25s,border-color .25s}
+.itab:hover{color:var(--fg);border-color:var(--ac,var(--q))}
+.itab.on{color:#05121f;border-color:transparent;
+  background:linear-gradient(135deg,var(--ac,var(--q)),var(--fg))}
+html[data-theme=light] .itab.on{color:#fff}
+.infpages{overflow:hidden}
+.inftrack{display:flex;transition:transform .45s cubic-bezier(.22,.9,.3,1)}
+.infpag{flex:0 0 100%;min-width:0}
+.wiz-tune{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+.wiz-prms{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;min-width:0}
+.prm select,.prm input[type=text],.prm input[type=number]{width:100%;box-sizing:border-box;min-width:0}
+.wiz-sum{border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:sticky;top:0;min-width:0;
+  background:color-mix(in srgb,var(--ac,var(--q)) 5%,transparent)}
+.wiz-sum .stt{font-size:.64rem;letter-spacing:.24em;color:var(--dim);margin:0 0 8px}
+.wiz-sum .sname{display:block;font-size:1rem;font-weight:700;color:var(--ac,var(--q));
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wiz-sum .sby{display:block;font-size:.74rem;color:var(--muted);margin-bottom:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.srow{display:flex;justify-content:space-between;gap:12px;font-size:.78rem;padding:5px 0;border-top:1px dashed var(--line)}
+.srow .slab{color:var(--muted);white-space:nowrap}
+.srow i{font-style:normal;font-family:var(--font-num);font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere;min-width:0}
+.wiz-sum .sfoot{font-size:.72rem;color:var(--muted);margin:10px 0 0;line-height:1.6}
+@media (max-width:900px){.wiz-tune{grid-template-columns:1fr}.wiz-sum{position:static}}
+#setpop::-webkit-scrollbar{width:9px}
+.lrow{display:flex;align-items:center;gap:8px;margin:7px 0;min-width:0}
+.lrow>b{font-size:.7rem;letter-spacing:.08em;color:var(--dim);white-space:nowrap}
+.lrow .lval{flex:1;min-width:0;font-size:.78rem;overflow-wrap:anywhere;color:var(--fg);
+  font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.cbtn.wide{width:100%;justify-content:center;display:flex;box-sizing:border-box}
+.setmsg{display:block;margin-top:6px;font-size:.74rem;color:var(--muted);line-height:1.55;min-height:1em}
+#setpop::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px;border:2px solid var(--card)}
+.dkx{margin:0 0 8px}
+.dkx>summary{display:flex;align-items:center;gap:10px;overflow:hidden}
+.dkx>summary>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dkx .dkt{margin-left:auto;color:var(--ac,var(--q));font-variant-numeric:tabular-nums;white-space:nowrap}
+.dkx .dbody{padding:0 12px 10px}
+.dkpag{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:.74rem;color:var(--muted)}
+.dkpag button{border:1px solid var(--line);background:none;color:var(--fg);border-radius:8px;
+  padding:.25rem .75rem;cursor:pointer;font-size:.85rem}
+.dkpag button:disabled{opacity:.55;cursor:default;color:var(--na)}
+.pokebtn{border:1px solid var(--line);background:none;color:var(--muted);border-radius:7px;
+  padding:.06rem .5rem;cursor:pointer;font-size:.7rem;vertical-align:middle}
+.pokebtn:hover{color:var(--fg);border-color:var(--accent)}
+.acts{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:14px;border-top:1px solid var(--line);
+  height:64px;box-sizing:content-box;flex-wrap:nowrap}
+.acts button,.acts .statechip{height:40px;box-sizing:border-box;white-space:nowrap}
+.acts button{padding:.5rem 1.15rem;border-radius:11px;border:1px solid var(--line);cursor:pointer;
+  font-size:.8rem;font-weight:600;transition:all .25s;background:transparent;color:var(--fg)}
+.acts .load{background:linear-gradient(135deg,var(--ac),var(--fg));border:1px solid transparent;color:#05121f}
+html[data-theme=light] .acts .load{color:#fff}
+.acts .load:hover{transform:translateY(-1px);box-shadow:0 10px 24px -10px var(--ac)}
+.acts .warnbtn{border-color:color-mix(in srgb,var(--err) 55%,var(--line));color:var(--err)}
+.acts .warnbtn:hover{border-color:var(--err);box-shadow:0 8px 20px -12px var(--err)}
+.acts .statechip{padding:.5rem 1.15rem;border-radius:11px;border:1px dashed color-mix(in srgb,var(--ac) 45%,var(--line));
+  font-size:.8rem;font-weight:600;color:var(--ac);background:transparent;pointer-events:none}
+.acts button:disabled{opacity:.55;cursor:default;transform:none;box-shadow:none;color:var(--na)}
+.actr{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.ring{display:none;align-items:center;gap:6px;flex:none;color:var(--muted);font-size:.68rem}
+.ring.on{display:flex}
+.ring svg{width:26px;height:26px;flex:none;animation:spin 1.1s linear infinite}
+.ring circle{fill:none;stroke-width:4;stroke-linecap:round}
+.ring .trk{stroke:rgba(148,163,184,.2)}
+.ring .arc{stroke:var(--ac);stroke-dasharray:46 44}
+@keyframes spin{to{transform:rotate(360deg)}}
+#msg{min-height:1.5em;margin:20px 2px 0;font-size:.8rem;color:var(--muted);white-space:pre-wrap}
+#msg.err{color:var(--err)}
+#msg.busy{color:var(--q)}
+/* ---------------- dossier edit drawer ---------------- */
+#dossier-edit{position:fixed;inset:0;z-index:85;display:flex;align-items:center;justify-content:center;
+  background:rgba(4,6,12,.74);backdrop-filter:blur(6px)}
+#dossier-edit .def-inner{width:min(880px,94vw);max-height:88vh;overflow:auto;border:1px solid var(--line);
+  border-radius:18px;background:var(--card);padding:18px 22px;animation:rise .4s both}
+#dossier-edit .def-head{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:.88rem}
+#dossier-edit #ed-who{color:var(--muted);font-size:.72rem;overflow-wrap:anywhere}
+#dossier-edit #ed-close{margin-left:auto;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);
+  background:transparent;color:var(--fg);font-size:1rem;cursor:pointer}
+#dossier-edit #ed-close:hover{border-color:var(--err);color:var(--err)}
+/* ---------------- art upload tools ---------------- */
+/* ---------------- monitor ---------------- */
+.monstate{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+#mon-chip{font-size:.8rem;font-weight:600;padding:.34rem .95rem;border-radius:999px;border:1px solid var(--line);color:var(--muted);transition:all .5s}
+#mon-chip.gen{background:color-mix(in srgb,var(--ac) 16%,transparent);border-color:var(--ac);color:var(--ac)}
+#mon-chip.reading{background:color-mix(in srgb,var(--read) 16%,transparent);border-color:var(--read);color:var(--read)}
+#mon-chip.idle{background:color-mix(in srgb,var(--ok) 12%,transparent);border-color:var(--ok);color:var(--ok)}
+#mon-detail{font-size:.8rem;color:var(--muted);flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mon-who{font-size:.72rem;color:var(--dim);letter-spacing:.05em;flex:none;max-width:30ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mon-prog{flex:0 1 200px;min-width:120px;height:6px;border-radius:4px;background:rgba(148,163,184,.16);overflow:hidden;align-self:center}
+#mon-prog i{display:block;height:100%;width:0;border-radius:4px;background:var(--ac);transition:width .5s}
+#mon{display:flex;flex-direction:column;gap:16px}
+.monwrap{display:grid;gap:0}
+@media(min-width:1080px){.monwrap{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start;
+  column-gap:22px}.monwrap #mon{grid-column:1;grid-row:1}.monwrap #mon-strip{grid-column:1;grid-row:2}
+  .monwrap .reqwrap{grid-column:2;grid-row:1}.monwrap #mon-hint{grid-column:2;grid-row:2}}
+.mgrp{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:13px;min-width:0}
+.gpusub{display:flex;flex-wrap:wrap;gap:10px;margin:-6px 0 2px}
+.gpucard{display:flex;gap:8px;align-items:baseline;font-size:.72rem;color:var(--muted)}
+.gpucard .gi{color:var(--dim)}
+.mpcie{margin:-4px 0 0;font-size:.76rem}
+.mpcie.warn{color:var(--warn,var(--o))}
+.mband{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tile{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--card);
+  backdrop-filter:blur(10px);padding:13px 15px 9px;overflow:hidden;transition:border-color .3s,transform .3s}
+.tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--q) 40%,var(--line))}
+.tile .lab{font-size:.66rem;letter-spacing:.14em;color:var(--muted)}
+.tile .val{font-size:1.4rem;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;line-height:1.15;margin-top:3px}
+.tile .val small{font-size:.68rem;font-weight:500;color:var(--muted);margin-left:3px}
+.tile{display:flex;flex-direction:column}
+.tile .sub{font-size:.68rem;color:var(--muted);min-height:1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile svg{width:100%;height:34px;margin-top:auto;padding-top:8px;color:var(--ac,var(--q))}
+.tile .pbar{margin-top:auto}
+.tile .area{fill:currentColor;opacity:.12}
+.tile .line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.tile.alt{--ac:var(--s)}
+.tile.ph .val,.tile.ph .val2{color:var(--na)}
+.pbar{height:6px;border-radius:4px;background:rgba(148,163,184,.16);overflow:hidden;position:relative}
+.pbar.none{background:repeating-linear-gradient(135deg,rgba(148,163,184,.16) 0 5px,transparent 5px 10px)}
+.pbar .tick{position:absolute;top:0;bottom:0;width:2px;border-radius:1px;
+  background:color-mix(in srgb,var(--err) 65%,transparent)}
+.pbar i{display:block;height:100%;width:0;border-radius:4px;background:var(--q);transition:width .6s}
+.pbar.ram i{background:var(--read)}
+.pbar.ram.hot i{background:var(--err)}
+.pbar.warm i{background:var(--s)}
+/* the context tile's segments: one bar, four parts, legend under it */
+.pbar.seg i{position:absolute;top:0;bottom:0;left:auto;width:0;transition:width .6s}
+.pbar.seg i.reuse{background:var(--s);left:0}
+.pbar.seg i.rd{background:var(--read)}
+.pbar.seg i.an{background:var(--q)}
+.ctx-leg{display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:6px;font-size:.58rem;color:var(--muted)}
+.ctx-leg .cl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ctx-leg .cl.now{color:var(--fg);font-weight:600}
+.ctx-leg .k{width:7px;height:7px;border-radius:2px;background:var(--na)}
+.ctx-leg .k.reuse{background:var(--s)}.ctx-leg .k.rd{background:var(--read)}.ctx-leg .k.an{background:var(--q)}
+.ctx-leg em{font-style:normal;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+#mon-strip{margin:14px 2px 0;font-size:.75rem;color:var(--muted);line-height:1.7;min-height:3.4em}
+#mon-strip b{color:var(--fg);font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.reqwrap{border:1px solid var(--line);border-radius:16px;background:var(--card);backdrop-filter:blur(10px);
+  padding:8px 16px 12px;margin-top:16px;overflow-x:auto;transition:border-color .3s}
+.reqwrap:hover{border-color:color-mix(in srgb,var(--q) 25%,var(--line))}
+#mon-table{width:100%;border-collapse:collapse;font-size:.73rem}
+#mon-table th{color:var(--dim);font-weight:500;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);
+  font-size:.66rem;letter-spacing:.1em;white-space:nowrap}
+#mon-table th:first-child,#mon-table th:nth-child(2){text-align:left}
+#mon-table td{padding:6px 8px;text-align:right;border-bottom:1px solid rgba(148,163,184,.08);
+  font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
+#mon-table td:first-child,#mon-table td:nth-child(2){text-align:left}
+#mon-table tr{transition:background .3s}
+#mon-table tr:hover td{background:rgba(148,163,184,.06)}
+#mon-tb tr.phr td{color:var(--na)}
+#mon-tb tr.t-empty td{text-align:center;color:var(--muted);font-size:.78rem;padding:26px 10px;
+  font-family:inherit;letter-spacing:.02em}
+#mon-health{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 2px 2px;font-size:.74rem}
+.hbadge{padding:5px 13px;border-radius:999px;font-weight:700;letter-spacing:.1em;font-size:.66rem;
+  border:1px solid transparent;white-space:nowrap}
+.hbadge.h-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent);
+  background:color-mix(in srgb,var(--ok) 9%,transparent)}
+.hbadge.h-warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent);
+  background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.hbadge.h-alarm{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,transparent);
+  background:color-mix(in srgb,var(--err) 10%,transparent)}
+.hchips{color:var(--muted);letter-spacing:.02em}
+.hage{margin-left:auto;color:var(--dim);font-family:var(--font-num);white-space:nowrap}
+/* monitor cards: same skin as .tile, full width (design record §0.2) */
+.mcard{border:1px solid var(--line);border-radius:16px;background:var(--card);
+  backdrop-filter:blur(10px);padding:12px 15px;margin-top:16px;transition:border-color .3s}
+.mcard:hover{border-color:color-mix(in srgb,var(--q) 25%,var(--line))}
+.mcard .lab{display:flex;align-items:center;gap:10px;margin:2px 0 8px;
+  font-size:.62rem;letter-spacing:.26em;color:var(--dim);font-weight:600}
+.mcard .lab::after{content:"";flex:1;height:1px;background:var(--line)}
+/* stat pair: label above a mono number, mirrors .tile .lab/.val but compact */
+.stat{display:inline-flex;flex-direction:column;gap:2px;min-width:74px;min-width:0;overflow:hidden}
+.stat b{overflow-wrap:anywhere}
+.stat .k{font-size:.62rem;letter-spacing:.1em;color:var(--muted);white-space:nowrap}
+.stat b{font:700 1.05rem/1.2 var(--font-num);font-variant-numeric:tabular-nums;color:var(--fg)}
+.stat .s{font-size:.64rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat.warn b{color:var(--warn)} .stat.err b{color:var(--err)} .stat.na b,.stat.na .s{color:var(--na)}
+.qstats{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:flex-end}
+/* status dot: text is mandatory beside it (never color alone) */
+.sdot{display:inline-block;width:7px;height:7px;border-radius:3px;margin-right:6px;vertical-align:2px}
+.sdot.ok{background:var(--ok)}.sdot.warn{background:var(--warn)}
+.sdot.err{background:var(--err)}.sdot.na{background:var(--na)}
+/* secondary lines (gate row, one-line degraded messages) */
+.mnote{font-size:.72rem;color:var(--muted);margin-top:8px}
+.mnote.warn{color:var(--warn)}.mnote.na{color:var(--na)}
+/* MCP server rows (design record §3): one flex line per server, the .fin/.chips
+   skins reused; first row carries no top border */
+.srvrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;
+  border-top:1px dashed var(--line)}
+.srvrow:first-child{border-top:0}
+.srvrow b{font-weight:600;color:var(--fg)}
+.srvrow .chips{align-items:center;gap:6px}
+.srvrow .chips span{font-size:.72rem;padding:.2rem .6rem}
+.srvrow .s{font-size:.64rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* the budget bar inside a cache stat: the existing .pbar skin, widened to the
+   sub-line's text (design record §2: reuse .pbar + warm variant, no new skin) */
+.stat .pbar{margin-top:5px;min-width:110px}
+/* the parallel slot table: the request-table skin at half weight */
+.mcard .lab2{margin-top:10px}
+.qslots{width:100%;border-collapse:collapse;font-size:.73rem}
+.qslots th{color:var(--dim);font-weight:500;text-align:right;padding:5px 8px;
+  border-bottom:1px solid var(--line);font-size:.62rem;letter-spacing:.08em}
+.qslots td{padding:5px 8px;text-align:right;border-bottom:1px solid rgba(148,163,184,.08);
+  font-family:var(--font-num);font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
+.qslots th:first-child,.qslots th:nth-child(2),.qslots td:first-child,.qslots td:nth-child(2){text-align:left}
+.qslots tr{transition:background .3s}
+.qslots tr:hover td{background:rgba(148,163,184,.06)}
+.qslots .t-empty td{color:var(--muted);text-align:center;font-family:inherit}
+.fin{font-size:.62rem;padding:.12rem .55rem;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.fin.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.fin.len{color:var(--q);border-color:color-mix(in srgb,var(--q) 45%,var(--line))}
+.fin.err{color:var(--err);border-color:color-mix(in srgb,var(--err) 45%,var(--line))}
+#mon-hint{font-size:.72rem;color:var(--dim);min-height:1.5em}
+
+/* ---------------- settings ---------------- */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-md);padding:4px;gap:4px;
+  background:var(--card);margin-bottom:16px}
+.seg button{border:none;background:transparent;color:var(--muted);font:inherit;font-size:.78rem;
+  padding:.42rem 1.1rem;border-radius:var(--r-sm);cursor:pointer;transition:all .35s}
+.seg button.on{background:linear-gradient(135deg,var(--q),var(--s));color:#05121f;font-weight:600}
+html[data-theme=light] .seg button.on{color:#fff}
+.panel{border:1px solid var(--line);border-radius:18px;background:var(--card);backdrop-filter:blur(12px);
+  padding:18px 20px;margin-bottom:16px;transition:border-color .35s}
+.panel:hover{border-color:color-mix(in srgb,var(--q) 30%,var(--line))}
+.panel .ptitle{display:flex;align-items:center;gap:10px;font-size:.84rem;font-weight:600;margin-bottom:4px}
+.panel .ptitle .tag{font-size:.6rem;letter-spacing:.18em;color:var(--dim)}
+.panel .pnote{font-size:.72rem;color:var(--muted);line-height:1.6;margin:0 0 14px}
+.fgrid{display:grid;gap:12px 18px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:.7rem;letter-spacing:.08em;color:var(--muted);display:flex;justify-content:space-between}
+.field label output{color:var(--q);font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.field input[type=range]{accent-color:var(--ac,var(--q));width:100%}
+.field select,.field input[type=text],.field input[type=number]{
+  background:rgba(148,163,184,.08);border:1px solid var(--line);border-radius:9px;color:var(--fg);
+  font:inherit;font-size:.8rem;padding:.42rem .6rem;transition:border-color .3s}
+.field select:focus,.field input:focus{outline:none;border-color:var(--q)}
+.field .chk{display:flex;align-items:center;gap:8px;font-size:.8rem;color:var(--fg)}
+.prow{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap}
+.prow button{padding:.46rem 1rem;border-radius:10px;border:1px solid var(--line);cursor:pointer;
+  font:inherit;font-size:.78rem;font-weight:600;transition:all .25s;background:transparent;color:var(--fg)}
+.prow .primary{background:linear-gradient(135deg,var(--ac,var(--q)),var(--fg));border:none;color:#05121f}
+html[data-theme=light] .prow .primary{color:#fff}
+.prow .ghost{color:var(--muted)}
+.prow .hint{font-size:.68rem;color:var(--dim)}
+#cfg-list .crow{display:grid;grid-template-columns:1.1fr 1fr;gap:6px 14px;padding:9px 10px;
+  border-bottom:1px solid rgba(148,163,184,.09);align-items:center}
+#cfg-list .ck{font-size:.78rem;font-weight:600}
+#cfg-list .crow.hl{background:color-mix(in srgb,var(--q) 13%,transparent);border-radius:10px;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--q) 42%,transparent);transition:background .5s,box-shadow .5s}
+.srow dd .sdim{color:var(--na);cursor:help}
+#cfg-list .ch{grid-column:1/3;font-size:.68rem;color:var(--muted);line-height:1.5}
+@media (max-width:700px){#cfg-list .crow{grid-template-columns:1fr}#cfg-list .ch{grid-column:auto}}
+
+/* ---------------- about ---------------- */
+details.drawer{border:1px solid var(--line);border-radius:18px;background:var(--card);
+  backdrop-filter:blur(12px);overflow:hidden;transition:border-color .35s;margin-bottom:14px}
+details.drawer[open]{border-color:color-mix(in srgb,var(--q) 30%,var(--line))}
+details.drawer>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;
+  padding:15px 20px;font-size:.84rem;font-weight:600;color:var(--fg);transition:color .3s}
+details.drawer>summary::-webkit-details-marker{display:none}
+details.drawer>summary:hover{color:var(--q)}
+details.drawer>summary .arr{margin-left:auto;color:var(--muted);transition:transform .4s}
+details.drawer[open]>summary .arr{transform:rotate(180deg)}
+details.drawer .dbody{padding:2px 20px 20px;animation:rise .45s both}
+details.drawer .dbody p{margin:.3em 0;font-size:.78rem;color:var(--muted);line-height:1.8}
+details.drawer>summary .tag{font-size:.6rem;letter-spacing:.18em;color:var(--dim)}
+details.drawer .pnote{margin:0 0 14px}
+details.drawer .dbody .ptitle{display:none}
+.inf-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
+.inf-card.wide{grid-column:1/-1}
+.mechwrap{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:center}
+@media (max-width:880px){.mechwrap{grid-template-columns:1fr}}
+.inf-card{position:relative;border:1px solid var(--line);border-radius:18px;background:var(--card);
+  backdrop-filter:blur(12px);padding:16px 18px;transition:border-color .35s,transform .35s;box-shadow:var(--shadow)}
+.inf-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--q) 35%,var(--line))}
+.inf-card.c2:hover{border-color:color-mix(in srgb,var(--s) 35%,var(--line))}
+.inf-card.c3:hover{border-color:color-mix(in srgb,var(--read) 40%,var(--line))}
+.inf-card h3{margin:0 0 12px;font-size:.84rem;letter-spacing:.06em;display:flex;align-items:center;gap:9px}
+.inf-card h3::before{content:"";width:8px;height:8px;border-radius:3px;background:var(--q);box-shadow:0 0 10px var(--q)}
+.inf-card.c2 h3::before{background:var(--s);box-shadow:0 0 10px var(--s)}
+.inf-card.c3 h3::before{background:var(--read);box-shadow:0 0 10px var(--read)}
+.inf-card details.drawer{border:1px dashed var(--line);background:transparent;margin:14px 0 0}
+.inf-card details.drawer>summary{padding:10px 14px;font-size:.76rem}
+.mech{margin:12px 0 0;padding:0 0 0 1.3em;list-style:decimal;font-size:.78rem;line-height:1.7}
+.mech li{margin:.35em 0;color:var(--fg)}
+.mech b{color:var(--q)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:.78rem;margin:0}
+.kvbar{margin-top:16px;padding-top:13px;border-top:1px solid var(--line)}
+.kvbar h4{margin:0 0 9px;font-size:.68rem;letter-spacing:.2em;color:var(--muted);font-weight:600}
+.kvpills{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:8px}
+.kvchip{font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:9px;padding:.3rem .7rem;
+  background:rgba(148,163,184,.05);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.kvchip b{color:var(--fg);font-weight:600;margin-left:6px;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+/* 专家热度 grid (design record §5): canvas raster + % positioned DOM axis labels
+   (letterbox-safe) + the always-text rows (digest, legend, readout). Tokens only. */
+.hgrid{position:relative;width:fit-content;max-width:100%}
+#heatgrid{display:block;max-width:100%;height:auto}
+.hax{position:absolute;font:600 .58rem/1 var(--font-num);color:var(--dim);white-space:nowrap;pointer-events:none}
+#heat-body .hmeta{font-size:.68rem;color:var(--dim);margin:0 0 8px;font-variant-numeric:tabular-nums}
+#heat-body .hmeta .hstale{color:var(--na)}
+#heat-body .hdigest{font-size:.74rem;color:var(--muted);margin:0 0 12px}
+#heat-body .hdigest b{color:var(--fg);font-weight:600;margin-right:10px}
+#heat-body .hdigest span{font-family:var(--font-num);margin-right:12px;white-space:nowrap}
+.hlegend{font-size:.66rem;color:var(--dim);margin:10px 0 0}
+#heat-read{font-size:.72rem;color:var(--muted);margin:8px 0 0;font-variant-numeric:tabular-nums}
+.kv dt{color:var(--muted);white-space:nowrap}
+.kv dd{margin:0;font-family:var(--font-num);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qrow{display:flex;flex-direction:column;gap:3px;padding:9px 0;border-bottom:1px solid rgba(148,163,184,.09)}
+.qrow:last-of-type{border-bottom:none}
+.qrow b{font-size:.78rem}
+.qrow span{font-size:.74rem;color:var(--muted);line-height:1.65}
+.diagram{width:100%;height:auto;margin:2px 0 4px}
+.diagram .dgbox{fill:rgba(148,163,184,.05);stroke:url(#dgStroke);stroke-width:1.3;filter:url(#dgShadow)}
+.diagram .dgmain{fill:color-mix(in srgb,var(--q) 7%,transparent)}
+.diagram .dggive{fill:color-mix(in srgb,var(--s) 6%,transparent)}
+.diagram .dgbe{fill:rgba(148,163,184,.06);stroke:url(#dgStroke);stroke-width:1.1}
+.diagram .pill{fill:color-mix(in srgb,var(--q) 9%,transparent);stroke:var(--q);stroke-width:.8}
+.diagram .chip-ic{fill:none;stroke:var(--muted);stroke-width:1.1}
+.diagram text{fill:var(--fg);font-size:12px;font-weight:600;font-family:inherit}
+.diagram .pt{fill:var(--muted);font-size:9.5px;font-weight:500}
+.diagram .sm{fill:var(--muted);font-size:10px;font-weight:400}
+.diagram .xs{fill:var(--s);font-size:9px;font-weight:500}
+.diagram .dg-req{stroke:var(--q);stroke-width:1.6;fill:none}
+.diagram .dg-status{stroke:var(--muted);stroke-width:1.1;fill:none;stroke-dasharray:4 4}
+.diagram .dg-mutex{stroke:url(#dgFlow);stroke-width:1.5;fill:none}
+.diagram .dg-flow{stroke:url(#dgFlow);stroke-width:1.6;fill:none;stroke-dasharray:6 5;animation:flow 2.2s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-44}}
+@media (prefers-reduced-motion:reduce){.diagram .dg-flow{animation:none}
+#petimg,#petbreath{animation:none}
+.blobs i,.cfront::after,.ring svg,.art-ph i,.ev,.card,.chips span{animation:none}}
+/* ---------------- dyn ---------------- */
+#events{display:grid;gap:9px;margin-bottom:18px}
+.ev{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;
+  background:var(--card);padding:.5rem .85rem;font-size:.78rem;animation:rise .4s both}
+.ev .kind{flex:none;font-weight:700;font-size:.66rem;letter-spacing:.08em;padding:.14rem .55rem;border-radius:7px}
+.ev.load .kind{color:var(--ok);border:1px solid var(--ok)}
+.ev.unload .kind{color:var(--s);border:1px solid var(--s)}
+.ev.gpu .kind{color:var(--q);border:1px solid var(--q)}
+.ev.switch .kind,.ev.backend .kind{color:var(--read);border:1px solid var(--read)}
+.ev.error .kind{color:var(--err);border:1px solid var(--err)}
+.ev.gate .kind{color:var(--warn);border:1px solid var(--warn)}
+.ev.boot .kind{color:var(--muted);border:1px solid var(--line)}
+.ev.keepalive .kind{color:var(--ok);border:1px solid var(--ok)}
+.wizhist{color:var(--muted);font-size:.8rem;border-bottom:1px dashed var(--line);padding:0 0 8px;margin:0 0 8px}
+.ev time{color:var(--dim);font-size:.68rem;font-family:var(--font-num);font-variant-numeric:tabular-nums;flex:none}
+.ev p{margin:0;color:var(--fg);overflow-wrap:anywhere}
+#events.open{max-height:452px;overflow-y:auto}
+.evbtn{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:10px;
+  padding:.42rem .95rem;font:inherit;font-size:.74rem;cursor:pointer;transition:all .25s;justify-self:start}
+.evbtn:hover{color:var(--q);border-color:var(--q)}
+
+/* ---- Phase 6 unified control bar ---- */
+.tbtn,.verchip{font-size:.7rem;letter-spacing:.06em;border:1px solid var(--line);border-radius:var(--r-md);
+  padding:.34rem .72rem;background:transparent;color:var(--muted);cursor:pointer}
+.tbtn:hover,.verchip:hover{color:var(--fg);border-color:var(--q)}
+.verchip{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.ghico{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:var(--r-md);color:var(--muted)}
+.ghico svg{width:19px;height:19px;fill:currentColor}
+.ghico:hover{color:var(--fg);background:var(--line)}
+.gearbtn{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:11px;
+  border:1px solid var(--line);background:transparent;color:var(--muted);cursor:pointer}
+.gearbtn svg{width:17px;height:17px;fill:currentColor}
+.gearbtn:hover{color:var(--fg);border-color:var(--q)}
+#setpop{position:absolute;right:14px;top:calc(100% + 10px);width:min(380px,94vw);z-index:80;
+  max-height:calc(100vh - 74px);overflow-y:auto;overscroll-behavior:contain;
+  display:flex;flex-direction:column;gap:10px;background:var(--pop);border:1px solid var(--line);
+  border-radius:16px;padding:16px 18px;box-shadow:0 18px 50px -18px rgba(0,0,0,.5);
+  backdrop-filter:blur(14px);animation:rise .25s both}
+#setpop .sec{border:1px solid var(--line);border-radius:13px;padding:12px 13px;
+  display:flex;flex-direction:column;gap:9px;background:var(--popsec)}
+#setpop .sec.lite{border-style:dashed}
+#setpop .popsec{display:flex;flex-direction:column;gap:2px}
+#setpop .popsec b{font-size:.8rem;letter-spacing:.06em}
+#setpop .popsec em{font-style:normal;font-size:.6rem;letter-spacing:.24em;color:var(--dim);margin-left:8px}
+#setpop .pnote{font-size:.66rem;color:var(--dim)}
+#setpop .poprow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#setpop .poprow input[type=password],#setpop .poprow input[type=text],#setpop .poprow input[type=number]{flex:1;min-width:0;padding:.42rem .6rem;border-radius:var(--r-sm);
+  border:1px solid var(--line);background:var(--popfield);color:var(--fg);font-size:.78rem}
+#setpop .poprow button{padding:.42rem .9rem;border-radius:9px;border:1px solid var(--line);
+  background:var(--popsec);color:var(--fg);cursor:pointer;font-size:.76rem}
+#setpop .poprow button:hover{border-color:var(--q)}
+#setpop .plab{font-size:.74rem;color:var(--muted)}
+#setpop input[type=range]{flex:1;accent-color:var(--q)}
+#setpop output{font-size:.72rem;color:var(--muted);min-width:46px;text-align:right}
+#setpop .pfoot{font-size:.64rem;color:var(--dim);border-top:1px solid var(--line);padding-top:9px}
+.sw{position:relative;display:inline-block;cursor:pointer}
+.sw input{position:absolute;opacity:0;width:0;height:0}
+.sw i{display:block;width:38px;height:22px;border-radius:99px;background:var(--line);
+  position:relative;transition:.2s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+  background:var(--fg);transition:.2s}
+.sw input:checked+i{background:linear-gradient(135deg,var(--q),var(--s))}
+.sw input:checked+i::after{left:19px;background:#fff}
+@media (max-width:860px){#ctlbar{flex-wrap:wrap;row-gap:8px}#ctlbar .spacer{flex-basis:100%;height:0}}
+
+.flash{animation:flash 1.8s ease}
+@keyframes flash{0%,55%{box-shadow:0 0 40px -6px var(--q)}100%{box-shadow:none}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  #fx{display:none}
+}
+
+/* ---- Phase 7 desktop pet + chat window ---- */
+#petstage{position:fixed;z-index:70;right:24px;bottom:24px;filter:drop-shadow(0 12px 26px rgba(0,0,0,.35))}
+#petimg{display:block;width:auto;border-radius:16px;cursor:grab;touch-action:none;
+  user-select:none;-webkit-user-select:none;animation:sway 5.5s ease-in-out infinite;transform-origin:50% 94%}
+#petimg:active{cursor:grabbing;animation-play-state:paused}
+@keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+#petbreath{display:none;position:absolute;top:-7px;left:50%;width:9px;height:9px;margin-left:-4px;
+  border-radius:50%;background:var(--q);box-shadow:0 0 10px var(--q);animation:breathe 2.2s ease-in-out infinite}
+#petstage.resident #petbreath{display:block}
+@keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
+#petmenu{position:absolute;right:-6px;top:-42px;display:none;gap:6px;
+  background:color-mix(in srgb,var(--card) 96%,var(--bg));backdrop-filter:blur(10px);
+  border:1px solid var(--line);border-radius:11px;padding:5px 7px;box-shadow:0 10px 30px -12px rgba(0,0,0,.5);z-index:75}
+#petmenu button{font-size:.7rem;border:0;background:transparent;color:var(--fg);cursor:pointer;
+  padding:.28rem .55rem;border-radius:8px}
+#petmenu button:hover{background:var(--line)}
+#petchat{position:fixed;z-index:72;display:none;flex-direction:column;
+  background:color-mix(in srgb,var(--card) 96%,var(--bg));backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 64px -20px rgba(0,0,0,.55);
+  overflow:hidden;animation:rise .28s both}
+.pc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;
+  border-bottom:1px solid var(--line);font-size:.8rem;flex:none}
+#pc-close{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:transparent;
+  color:var(--muted);cursor:pointer;font-size:.9rem;line-height:1}
+#pc-close:hover{color:var(--fg);border-color:var(--s)}
+#pc-new{width:26px;height:26px;border-radius:8px;border:1px solid var(--line);background:transparent;
+  color:var(--muted);cursor:pointer;display:grid;place-items:center}
+#pc-new svg{width:14px;height:14px;fill:currentColor}
+#pc-new:hover{color:var(--q);border-color:var(--q)}
+#pc-log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:12px;min-height:150px}
+.cm{max-width:86%;padding:.5rem .75rem;border-radius:12px;font-size:.8rem;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+.cm.user{align-self:flex-end;background:color-mix(in srgb,var(--ac) 20%,var(--card));border:1px solid var(--ac)}
+.cm.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+#pc-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+#pc-in{flex:1;min-width:0;padding:.5rem .7rem;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+#pc-model{font-size:.66rem;color:var(--dim);margin-left:auto;margin-right:8px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pc-note{position:absolute;inset:44px 0 0 0;display:none;flex-direction:column;gap:12px;
+  align-items:center;justify-content:center;background:var(--card);text-align:center;padding:24px}
+#pc-note p{margin:0;font-size:.82rem;color:var(--muted)}
+
+/* ---- ux v7 K12: control scale — 28px chips, auto width, CJK-safe, no cages ---- */
+#ctlbar .cbtn,#ctlbar .tbtn,#ctlbar .verchip,#ctlbar .seg button,#ctlbar .gearbtn,#ctlbar .ghico,#ctlbar #theme{
+  height:28px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+  white-space:nowrap;font-size:.72rem;line-height:1;padding:0 .72rem}
+#ctlbar .ghico,#ctlbar .gearbtn,#ctlbar #theme{width:30px;padding:0}
+#ctlbar .ghico svg,#ctlbar .gearbtn svg,#ctlbar #theme svg{width:18px;height:18px}
+#ctlbar .seg{height:36px;padding:4px}
+#ctlbar #gpuhold{height:28px;padding:.1rem .6rem;box-sizing:border-box;align-items:center;white-space:nowrap}
+#ctlbar #gpuhold .bar{height:4px;width:84px}
+#setpop .keyrow{display:flex;align-items:center;gap:6px}
+#setpop .keyrow input{flex:1;min-width:0;height:28px;box-sizing:border-box;padding:0 .6rem;border-radius:8px;
+  border:1px solid var(--line);background:rgba(148,163,184,.08);color:var(--fg);font-size:.72rem}
+#setpop .keyrow input:focus{border-color:var(--q)}
+#setpop .keyrow.flash input{border-color:var(--q);box-shadow:0 0 0 3px color-mix(in srgb,var(--q) 25%,transparent)}
+.keychip.no{border-color:color-mix(in srgb,var(--q) 55%,var(--line));color:var(--q)}
+.keychip.ok{opacity:.8}
+
+/* ---- ux v7 K15: deck = one solid card in view; the neighbours fan out to the
+   right by --deck-peek (n1 = 1 step, n2 = 2 steps), so the furthest visible
+   border sticks out 2*--deck-peek past the main card. The wrapper clips at
+   overflow:hidden, so 2*--deck-peek must stay inside --deck-margin, and the
+   gutters come from ONE shared rule (#cards .page .card) - a breakpoint that
+   retunes --deck-margin without --deck-peek re-clips the third card, and a
+   breakpoint that styles only .page.on slides n1 behind the main card.
+   (measured slack, tests/test_deck_geometry.py: desktop 21/42px peeks,
+   phone 4/8px peeks). ---- */
+#cards{--deck-margin:84px;--deck-peek:28px}
+#cards .page{position:absolute;top:0;left:0;width:100%;
+  transition:transform .5s cubic-bezier(.22,.75,.22,1),opacity .45s}
+#cards .page .card{margin:0 var(--deck-margin)}
+#cards .page.on{transform:none;opacity:1;z-index:3;pointer-events:none}
+#cards .page.on .card{pointer-events:auto;background-color:color-mix(in srgb,var(--cardbg) 88%,transparent)}
+#cards .page.n1{transform:translateX(var(--deck-peek)) scale(.985);z-index:2;pointer-events:none}
+#cards .page.n1 .card{pointer-events:auto;background-color:color-mix(in srgb,var(--cardbg) 88%,transparent);
+  border-color:color-mix(in srgb,var(--q) 45%,var(--line))}
+#cards .page.n2{transform:translateX(calc(var(--deck-peek) * 2)) scale(.97);z-index:1;pointer-events:none}
+#cards .page.n2 .card{pointer-events:auto;background-color:color-mix(in srgb,var(--cardbg) 88%,transparent);
+  border-color:color-mix(in srgb,var(--q) 28%,var(--line))}
+#cards .page.n1:hover .card{border-color:var(--q)}
+#cards .page.n2:hover .card{border-color:color-mix(in srgb,var(--q) 65%,var(--line))}
+#cards .page.gone-r{transform:translateX(170px) scale(.92);opacity:0;z-index:0;pointer-events:none}
+#cards .page.gone-l{transform:translateX(-170px) scale(.9);opacity:0;z-index:0;pointer-events:none}
+#cards .page.on .card{box-shadow:0 22px 55px -18px rgba(0,0,0,.5)}
+.swrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#ed-swatches{display:flex;gap:6px;flex-wrap:wrap}
+#ed-swatches .sw{width:20px;height:20px;border-radius:6px;border:1px solid var(--line);cursor:pointer}
+#ed-swatches .sw.sel{outline:2px solid var(--fg);outline-offset:1px}
+
+/* ── responsive (ux v7 audit: at ~1280 the gear clipped at the bar's right end) ── */
+@media (max-width:1400px){#ctlbar{gap:8px 10px}}
+@media (max-width:1240px){#ctlbar{flex-wrap:wrap}}
+@media (max-width:700px){
+  .hero h1{font-size:1.5rem}
+  #cards{padding-top:6px;--deck-margin:14px;--deck-peek:6px}
+  #cards .page .card{margin:0 var(--deck-margin)}
+  #cards .art{width:100%;min-height:120px}
+}
+
+/* tagline must not break mid-word under the logo (ux v7 polish) */
+#ctlbar h1{white-space:nowrap}
+#ctlbar h1 small{white-space:nowrap;word-break:keep-all;margin-left:8px}
+
+/* ux v8: card sections + placeholders */
+.cg{margin:12px 0 4px;font-size:.72rem;letter-spacing:.28em;color:var(--ac);font-weight:800}
+.tags .none,.prose .none{border:0;background:none;padding:0;color:var(--dim);font-size:.74rem;font-style:italic}
+/* ux v8: train-page drawers */
+details.drw{border:1px solid var(--line);border-radius:12px;margin:0 0 10px;padding:0 0 4px;
+  background:var(--popdrw)}
+details.drw summary{cursor:pointer;padding:10px 12px;font-size:.8rem;font-weight:700;color:var(--fg);
+  list-style:none;display:flex;gap:8px;align-items:center}
+details.drw summary::-webkit-details-marker{display:none}
+details.drw summary::before{content:"\25B8";color:var(--ac);transition:transform .2s}
+details.drw[open] summary::before{transform:rotate(90deg)}
+details.drw .pnote{margin:0 12px 8px}
+details.drw .fgrid{margin:0 12px}
+.poprow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+details.drw .poprow{margin:0 12px 8px}
+#ed-artname{flex:1;min-width:0;font-size:.68rem;color:var(--dim);overflow-wrap:anywhere}
+details.drw .prow{margin:4px 12px 8px}
+details.drw #cfg-list{margin:0 12px}
+#ed_lore{width:100%;min-height:170px;box-sizing:border-box;border-radius:9px;border:1px solid var(--line);
+  background:rgba(148,163,184,.08);color:var(--fg);font:inherit;font-size:.78rem;padding:.5rem .6rem;resize:vertical}
+#gen-meta:disabled{opacity:.45;cursor:not-allowed}
+/* ux v8: architecture diagram (data-driven svg) */
+#archsvg{width:100%;max-width:780px;height:auto;display:block}
+.abx rect{fill:var(--cardbg);stroke:var(--line)}
+.abx.gw rect{stroke:color-mix(in srgb,var(--ac) 60%,var(--line));stroke-width:1.6}
+.abx.be rect{stroke:color-mix(in srgb,var(--q) 42%,var(--line))}
+.abx.ext rect{stroke-dasharray:5 4}
+.abx .at{fill:var(--fg);font-size:12px;font-weight:700}
+.abx .as{fill:var(--muted);font-size:9.5px}
+.aln{fill:none;stroke:url(#agr);stroke-width:1.5}
+.aln.dash{stroke-dasharray:4 4}
+
+/* ---------------- page-styled confirm dialog (askDlg) ---------------- */
+.dg{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;
+  background:rgba(4,6,12,.74);backdrop-filter:blur(6px)}
+.dg-panel{width:min(620px,92vw);border:1px solid var(--line);border-radius:18px;
+  background:var(--cardbg);box-shadow:0 26px 60px -20px var(--shadow);padding:18px 22px;position:relative}
+.dg-panel::before{content:"";position:absolute;left:0;top:0;height:3px;width:100%;
+  background:linear-gradient(90deg,var(--ac,var(--q)),transparent 70%);border-radius:18px 18px 0 0}
+.dg-t{font-weight:700;letter-spacing:.1em;color:var(--ac,var(--q));margin-bottom:10px}
+.dg-b{font-size:.86rem;line-height:1.75;color:var(--fg);white-space:pre-wrap;word-break:break-word;
+  max-height:56vh;overflow:auto;scrollbar-width:thin}
+.dg-row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.dg-row .cbtn{font-size:.8rem;padding:.5rem 1.05rem;border-radius:10px;font-weight:600}
+.dg-row .cbtn.primary{background:linear-gradient(135deg,var(--ac,var(--q)),var(--fg));
+  border:1px solid transparent;color:#05121f}
+html[data-theme=light] .dg-row .cbtn.primary{color:#fff}
+.dg-row .cbtn.danger{border-color:color-mix(in srgb,var(--err) 55%,var(--line));color:var(--err)}
+.dg-row .cbtn.danger:hover{border-color:var(--err);color:var(--err);box-shadow:0 8px 20px -12px var(--err)}
+
+/* T31: phones & narrow panes - nothing may overflow sideways here */
+@media (max-width:760px){
+  #ctlbar{flex-wrap:wrap;gap:8px}
+  #gpubtns{border-left:0;padding-left:0;margin-left:0}
+  .mgrp{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .card{grid-template-columns:minmax(0,1fr);min-height:0;padding:16px 16px 14px;gap:14px}
+  .acts{flex-wrap:wrap;height:auto;padding-top:12px}
+  .acts button,.acts .statechip{height:36px}
+  #cards .page .card{margin:0 var(--deck-margin)}
+  .mechwrap{grid-template-columns:minmax(0,1fr)}
+  .hero{margin:16px 0 4px}
+  .hero p{font-size:.92rem}
+}
+
+body{padding:24px}
+.row{display:flex;gap:26px;flex-wrap:wrap}
+.col{flex:1 1 46%;min-width:430px}
+.face{border:1px solid var(--line);border-radius:18px;padding:16px 18px;
+  margin:0 0 22px;background:var(--card)}
+.face h3{margin:0 0 14px;font-size:.72rem;letter-spacing:.22em;color:var(--dim)}
+.facepart{margin:0 0 16px}
+.facetag{font-size:.6rem;letter-spacing:.2em;color:var(--dim);margin:0 0 6px}
+.face table{width:100%}
+h1{margin:0 0 8px}
+.lead{color:var(--muted);margin:0 0 22px;font-size:.86rem}
+</style></head><body><h1>Monitor board: the faces the panel suite captures</h1><p class=lead>Every block below is renderMonitor's own output over an engine-shaped payload, collected by tests/panel_harness.py and stored in tests/fixtures/monitor_face_golden.json, wrapped in console/style.css. Nothing is retyped by hand, so this page is exactly what the pins assert.</p><div class=row><div class=col><article class="face"><h3>busy|zh</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="保留窗口内最慢/最快的解码速度（派生）"><span class="k">解码 最低·最高</span><b>41.6 – 45.7</b></div><div class="stat na" title="保留窗口内最慢/最快的预填速度（派生）"><span class="k">预填 最低·最高</span><b>984 – 2042</b></div><div class="stat na"><span class="k">样本</span><b>3</b><span class="s">保留窗口 · 引擎自报上限</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-ok" role="status">万事平静</span><span class="hchips">温度、内存、功耗都在阈值内</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">模型</div><div class="tile"><div class="lab">模型名</div><div class="val">stub:aaa-m1</div><div class="sub">SomeGPU 24G</div></div><div class="tile"><div class="lab">上下文窗口</div><div class="val">262.1K</div><div class="sub">上下文 · 引擎自报</div></div><div class="tile"><div class="lab">引擎版本</div><div class="val">v0.1.56</div><div class="sub">引擎自报</div></div></div><div class="mgrp" style="--c:5"><div class="mband">运行统计</div><div class="tile"><div class="lab">解码 运行均值</div><div class="val">41.6 t/s</div><div class="sub">生成 token / 解码时长</div></div><div class="tile"><div class="lab">预填 运行均值</div><div class="val">463 t/s</div><div class="sub">只数真正读入的 token</div></div><div class="tile"><div class="lab">每次请求</div><div class="val">3.4K 进 · 1.5K 出</div><div class="sub">每次请求的平均进出</div></div><div class="tile"><div class="lab">前缀复用</div><div class="val">54%</div><div class="sub">prompt 中来自复用的比例</div></div><div class="tile"><div class="lab">统计窗口</div><div class="val">10:26</div><div class="sub">起 · 12 请求</div></div></div></div><section class="mgrp"><div class="mband">推理速度</div><div class="tile"><div class="lab">解码速度</div><div class="val">41.7<small>tok/s</small></div><div class="sub">当前 decode</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.3L50.0,5.1L100.0,4.0L100,32Z"/><path class="line" d="M0.0,6.3L50.0,5.1L100.0,4.0"/></svg></div><div class="tile"><div class="lab">预填速度</div><div class="val">1980<small>tok/s</small></div><div class="sub">prefill · 运行均值</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.0L100.0,4.1L100,32Z"/><path class="line" d="M0.0,4.0L100.0,4.1"/></svg></div><div class="tile"><div class="lab">上下文填充</div><div class="val">3<small>%</small></div><div class="sub">6.9K / 256K tok</div><div class="pbar seg"><i class="reuse" style="width:1.2%"></i><i class="rd" style="width:1.2%"></i><i class="an" style="width:0.3%"></i></div><div class="ctx-leg"><span class="cl reuse"><i class="k reuse"></i>前缀复用<em>3.0K</em></span><span class="cl rd"><i class="k rd"></i>读入中<em>3.0K</em></span><span class="cl an now"><i class="k an"></i>生成中<em>812</em></span><span class="cl fr"><i class="k fr"></i>余量<em>255.2K</em></span></div></div></section><section class="mgrp"><div class="mband">GPU 与显存</div><div class="tile"><div class="lab">GPU 负载</div><div class="val">78<small>%</small></div><div class="sub">SomeGPU 24G</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,14.4L50.0,11.8L100.0,9.7L100,32Z"/><path class="line" d="M0.0,14.4L50.0,11.8L100.0,9.7"/></svg></div><div class="tile"><div class="lab">显存占用</div><div class="val">22.0<small>GB</small></div><div class="sub">7,711 experts cached</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.8L100.0,6.2L100,32Z"/><path class="line" d="M0.0,6.8L100.0,6.2"/></svg></div><div class="tile"><div class="lab">GPU 温度</div><div class="val">74<small>°C</small></div><div class="sub">阈值 90°C · 74°</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,9.8L50.0,9.2L100.0,8.6L100,32Z"/><path class="line" d="M0.0,9.8L50.0,9.2L100.0,8.6"/></svg></div><div class="tile"><div class="lab">GPU 功耗</div><div class="val">313<small>W</small></div><div class="sub">上限 350 W · 313 W</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,8.5L50.0,7.3L100.0,6.8L100,32Z"/><path class="line" d="M0.0,8.5L50.0,7.3L100.0,6.8"/></svg></div><div class="tile"><div class="lab">PCIe→显存</div><div class="val">9.8<small>MB/s</small></div><div class="sub">Gen4 x16</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,21.1L50.0,27.0L100.0,29.3L100,32Z"/><path class="line" d="M0.0,21.1L50.0,27.0L100.0,29.3"/></svg></div></section><section class="mgrp"><div class="mband">主机</div><div class="tile alt"><div class="lab">CPU</div><div class="val">62<small>%</small></div><div class="sub">10 核 · 20 线程</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,19.6L50.0,15.7L100.0,14.0L100,32Z"/><path class="line" d="M0.0,19.6L50.0,15.7L100.0,14.0"/></svg></div><div class="tile"><div class="lab">系统内存</div><div class="val">56.8<small>GB</small></div><div class="sub">共 63.3 GB · 水位 90%</div><div class="pbar ram"><i style="width:89.7%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">磁盘读取</div><div class="val">43<small>MB/s</small></div><div class="sub">写 3.1 MB/s</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,27.9L50.0,24.5L100.0,18.8L100,32Z"/><path class="line" d="M0.0,27.9L50.0,24.5L100.0,18.8"/></svg></div></section><section class="mgrp"><div class="mband">专家缓存</div><div class="tile alt"><div class="lab">显存专家缓存</div><div class="val">7,711<small>槽</small></div><div class="sub">14.1 GB · 59% 显存</div><div class="pbar warm"><i style="width:58.8%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat warn"><span class="k">排队</span><b>2</b></div><div class="stat"><span class="k">在飞</span><b>3</b></div><div class="stat"><span class="k">并发</span><b>2/4</b></div><div class="stat" title="超上限时 429 admission_full · 等待超时 429 queue_wait_timeout"><span class="k">准入门槛</span><b>32</b></div></div></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote">14 / 40 次请求复用了部分 prompt</p><div class="qstats"><div class="stat"><span class="k">停放</span><b>2/8</b></div><div class="stat"><span class="k">停放大小</span><b>3.0 GiB</b><span class="s">预算 4.0 GiB</span><div class="pbar warm"><i style="width:75.0%"></i></div></div><div class="stat"><span class="k">停放次</span><b>12</b></div><div class="stat"><span class="k">接回次</span><b>9</b></div><div class="stat"><span class="k">腾退</span><b>0</b></div><div class="stat warn"><span class="k">拒收</span><b>3</b><span class="s">RAM 底线 4 · 预算 9</span></div><div class="stat" title="该引擎未上报 prompt 总量"><span class="k">自启动以来前缀复用</span><b>3.1K tok</b><span class="s">–</span></div></div><p class="mnote">最近事件：停放 22:13前 · 上次 1,204 tok</p></section><section class="facepart"><div class="facetag">totals line</div>自 11月24日 10:26 起：<b>12</b> 次请求 · 读取 prompt <b>19,000</b> tok @ 463 tok/s（复用 <b>22,000</b>） · 生成 <b>18,400</b> tok @ 41.6 tok/s</section><section class="facepart"><div class="facetag">request table</div><table><tr><td>16:00:00</td><td><span class="fin ok">已完成</span></td><td>6,100</td><td>3,050</td><td>812</td><td>984</td><td>41.6</td><td>91.2% <span style="color:var(--dim)">+8.4% PCIe</span></td><td>22.6s</td></tr><tr><td>15:00:00</td><td><span class="fin len">触上限</span></td><td>980</td><td>0</td><td>4,096</td><td>2042</td><td>41.8</td><td>–</td><td>98.5s</td></tr><tr><td>14:00:00</td><td><span class="fin stop">已停止</span></td><td>1,204</td><td>1,024</td><td>64</td><td>2000</td><td>45.7</td><td>50.0%</td><td>1.6s</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>留存 44 条 · 表内显示最近 12 条</section></article><article class="face"><h3>nometrics|zh</h3><section class="facepart"><div class="facetag">run-window spans</div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-alarm" role="status">指标断流</span><span class="hchips">读数没接上——检查 key，或引擎是否在跑</span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">模型</div><div class="tile ph"><div class="lab">模型名</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">上下文窗口</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">引擎版本</div><div class="val">–</div><div class="sub">载入后点亮</div></div></div><div class="mgrp" style="--c:5"><div class="mband">运行统计</div><div class="tile ph"><div class="lab">解码 运行均值</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">预填 运行均值</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">每次请求</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">前缀复用</div><div class="val">–</div><div class="sub">载入后点亮</div></div><div class="tile ph"><div class="lab">统计窗口</div><div class="val">–</div><div class="sub">载入后点亮</div></div></div></div><section class="mgrp"><div class="mband">推理速度</div><div class="tile ph"><div class="lab">解码速度</div><div class="val">–<small>tok/s</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">预填速度</div><div class="val">–<small>tok/s</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">上下文填充</div><div class="val">–<small>%</small></div><div class="sub">最近请求占窗口比</div><div class="pbar none"><i style="width:0"></i></div></div></section><section class="mgrp"><div class="mband">GPU 与显存</div><div class="tile ph"><div class="lab">GPU 负载</div><div class="val">–<small>%</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">显存占用</div><div class="val">–<small>GB</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">GPU 温度</div><div class="val">–<small>°C</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">GPU 功耗</div><div class="val">–<small>W</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">PCIe→显存</div><div class="val">–<small>MB/s</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">主机</div><div class="tile ph alt"><div class="lab">CPU</div><div class="val">–<small>%</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">系统内存</div><div class="val">–<small>GB</small></div><div class="sub">引擎常驻水位</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div><div class="tile ph"><div class="lab">磁盘读取</div><div class="val">–<small>MB/s</small></div><div class="sub">载入后点亮</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">专家缓存</div><div class="tile ph alt"><div class="lab">显存专家缓存</div><div class="val">–<small>槽</small></div><div class="sub">热专家占显存比</div><div class="pbar none"><i style="width:0"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na"><span class="k">排队</span><b>–</b></div><div class="stat na"><span class="k">在飞</span><b>–</b></div><div class="stat na"><span class="k">并发</span><b>–</b></div></div><p class="mnote na">排队信息在开工后点亮</p></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote na">停放缓存读数在开工后点亮</p></section><section class="facepart"><div class="facetag">totals line</div></section><section class="facepart"><div class="facetag">request table</div><table><tr class="t-empty"><td colspan="9">尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>尚无请求记录——统计从引擎启动起累计</section></article><article class="face"><h3>off|zh</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="保留窗口内最慢/最快的解码速度（派生）"><span class="k">解码 最低·最高</span><b>–</b></div><div class="stat na" title="保留窗口内最慢/最快的预填速度（派生）"><span class="k">预填 最低·最高</span><b>2048 – 2048</b></div><div class="stat na"><span class="k">样本</span><b>–</b><span class="s">保留窗口 · 引擎自报上限</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-warn" role="status">有情况</span><span class="hchips">内存水位越线</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">模型</div><div class="tile"><div class="lab">模型名</div><div class="val">–</div><div class="sub">SomeGPU 24G</div></div><div class="tile"><div class="lab">上下文窗口</div><div class="val">131.1K</div><div class="sub">上下文 · 引擎自报</div></div><div class="tile"><div class="lab">引擎版本</div><div class="val">v0.1.56</div><div class="sub">引擎自报</div></div></div><div class="mgrp" style="--c:5"><div class="mband">运行统计</div><div class="tile"><div class="lab">解码 运行均值</div><div class="val">–</div><div class="sub">生成 token / 解码时长</div></div><div class="tile"><div class="lab">预填 运行均值</div><div class="val">2048 t/s</div><div class="sub">只数真正读入的 token</div></div><div class="tile"><div class="lab">每次请求</div><div class="val">8.2K 进 · 0 出</div><div class="sub">每次请求的平均进出</div></div><div class="tile"><div class="lab">前缀复用</div><div class="val">0%</div><div class="sub">prompt 中来自复用的比例</div></div><div class="tile"><div class="lab">统计窗口</div><div class="val">15:43</div><div class="sub">起 · 3 请求</div></div></div></div><p class="mpcie warn">卡 1: PCIe 最弱链路 Gen3/Gen4 · x8x16（低于该卡槽位能力）</p><section class="mgrp"><div class="mband">推理速度</div><div class="tile"><div class="lab">解码速度</div><div class="val">–<small>tok/s</small></div><div class="sub">上次请求</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,30.0L100.0,30.0L100,32Z"/><path class="line" d="M0.0,30.0L100.0,30.0"/></svg></div><div class="tile"><div class="lab">预填速度</div><div class="val">2110<small>tok/s</small></div><div class="sub">prefill · 运行均值</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">上下文填充</div><div class="val">19<small>%</small></div><div class="sub">24.6K / 128K tok</div><div class="pbar seg"><i class="reuse" style="width:0.0%"></i><i class="rd" style="width:0.0%"></i><i class="an" style="width:0.0%"></i></div><div class="ctx-leg"><span class="cl reuse now"><i class="k off"></i>前缀复用<em>' + DASH + '</em></span><span class="cl rd"><i class="k off"></i>读入中<em>' + DASH + '</em></span><span class="cl an"><i class="k off"></i>生成中<em>' + DASH + '</em></span><span class="cl fr now"><i class="k fr"></i>余量<em>106.5K</em></span></div></div></section><section class="mgrp"><div class="mband">GPU 与显存</div><div class="tile"><div class="lab">GPU 负载</div><div class="val">96<small>%</small></div><div class="sub">SomeGPU 24G</div><div class="gpusub"><div class="gpucard"><span class="gi">#0</span><span class="gv">9.3/24.0 显存</span><span class="gt">78°</span><span class="gl">Gen4 x16</span></div><div class="gpucard"><span class="gi">#1</span><span class="gv">22.4/24.0 显存</span><span class="gt">91°</span><span class="gl">Gen3 x8</span></div></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.6L100.0,5.0L100,32Z"/><path class="line" d="M0.0,6.6L100.0,5.0"/></svg></div><div class="tile"><div class="lab">显存占用</div><div class="val">22.4<small>GB</small></div><div class="sub">3,072 experts cached</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU 温度</div><div class="val">91<small>°C</small></div><div class="sub">阈值 90°C · 91°</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.9L100.0,4.0L100,32Z"/><path class="line" d="M0.0,4.9L100.0,4.0"/></svg></div><div class="tile"><div class="lab">GPU 功耗</div><div class="val">344<small>W</small></div><div class="sub">上限 350 W · 344 W</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,5.5L100.0,4.4L100,32Z"/><path class="line" d="M0.0,5.5L100.0,4.4"/></svg></div><div class="tile"><div class="lab">PCIe→显存</div><div class="val">17609<small>MB/s</small></div><div class="sub">Gen4 x8</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.0L100.0,4.0L100,32Z"/><path class="line" d="M0.0,4.0L100.0,4.0"/></svg></div></section><section class="mgrp"><div class="mband">主机</div><div class="tile alt"><div class="lab">CPU</div><div class="val">88<small>%</small></div><div class="sub">8 核 · 16 线程</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">系统内存</div><div class="val">61.5<small>GB</small></div><div class="sub">共 63.3 GB · 水位 97%</div><div class="pbar ram hot"><i style="width:97.1%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">磁盘读取</div><div class="val">0.4<small>MB/s</small></div><div class="sub"></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">专家缓存</div><div class="tile alt"><div class="lab">显存专家缓存</div><div class="val">3,072<small>槽</small></div><div class="sub">–</div><div class="pbar warm none"><i style="width:0.0%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na"><span class="k">排队</span><b>–</b></div><div class="stat na"><span class="k">在飞</span><b>–</b></div><div class="stat na"><span class="k">并发</span><b>–</b></div></div><p class="mnote na">引擎未驻留</p><p class="mnote warn" role="status" title="外部出图任务仍占卡——引擎请求被挡在门外"><span class="sdot warn"></span>出图闸等待中 · 7秒</p></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote"><span class="sdot na"></span>未启用——引擎启动时未给停放预算</p><p class="mnote">0 / 0 次请求复用了部分 prompt</p><div class="qstats"><div class="stat"><span class="k">停放</span><b>0/8</b></div><div class="stat"><span class="k">停放大小</span><b>0 MiB</b><span class="s">预算 0 MiB</span><div class="pbar warm none"><i style="width:0.0%"></i></div></div><div class="stat"><span class="k">停放次</span><b>0</b></div><div class="stat"><span class="k">接回次</span><b>0</b></div><div class="stat"><span class="k">腾退</span><b>0</b></div><div class="stat na" title="该引擎未报告这一字段"><span class="k">拒收</span><b>–</b></div><div class="stat" title="该引擎未上报 prompt 总量"><span class="k">自启动以来前缀复用</span><b>0 tok</b><span class="s">–</span></div></div><p class="mnote">尚未停放过会话</p></section><section class="facepart"><div class="facetag">totals line</div>自 11月24日 15:43 起：<b>3</b> 次请求 · 读取 prompt <b>24,576</b> tok @ 2048 tok/s（复用 <b>0</b>） · 生成 <b>0</b> tok</section><section class="facepart"><div class="facetag">request table</div><table><tr><td>16:01:40</td><td><span class="fin err">错误</span></td><td>24,576</td><td>0</td><td>0</td><td>2048</td><td>–</td><td>–</td><td>12s</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr></table></section><section class="facepart"><div class="facetag">table note</div></section></article><article class="face"><h3>sparse|zh</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="保留窗口内最慢/最快的解码速度（派生）"><span class="k">解码 最低·最高</span><b>–</b></div><div class="stat na" title="保留窗口内最慢/最快的预填速度（派生）"><span class="k">预填 最低·最高</span><b>–</b></div><div class="stat na"><span class="k">样本</span><b>–</b><span class="s">保留窗口 · 引擎自报上限</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-ok" role="status">万事平静</span><span class="hchips">温度、内存、功耗都在阈值内</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">模型</div><div class="tile"><div class="lab">模型名</div><div class="val">stub:aaa-m1</div><div class="sub"></div></div><div class="tile"><div class="lab">上下文窗口</div><div class="val">–</div><div class="sub"></div></div><div class="tile"><div class="lab">引擎版本</div><div class="val">v0.1.40</div><div class="sub">引擎自报</div></div></div><div class="mgrp" style="--c:5"><div class="mband">运行统计</div><div class="tile"><div class="lab">解码 运行均值</div><div class="val">–</div><div class="sub">生成 token / 解码时长</div></div><div class="tile"><div class="lab">预填 运行均值</div><div class="val">–</div><div class="sub">只数真正读入的 token</div></div><div class="tile"><div class="lab">每次请求</div><div class="val">–</div><div class="sub">每次请求的平均进出</div></div><div class="tile"><div class="lab">前缀复用</div><div class="val">–</div><div class="sub">prompt 中来自复用的比例</div></div><div class="tile"><div class="lab">统计窗口</div><div class="val">00:01</div><div class="sub"></div></div></div></div><section class="mgrp"><div class="mband">推理速度</div><div class="tile"><div class="lab">解码速度</div><div class="val">–<small>tok/s</small></div><div class="sub">等待首次</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">预填速度</div><div class="val">–<small>tok/s</small></div><div class="sub">等待首次</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">上下文填充</div><div class="val">0<small>%</small></div><div class="sub">' + DASH + '</div><div class="pbar seg none"><i class="reuse" style="width:0%"></i><i class="rd" style="width:0%"></i><i class="an" style="width:0%"></i></div></div></section><section class="mgrp"><div class="mband">GPU 与显存</div><div class="tile"><div class="lab">GPU 负载</div><div class="val">12<small>%</small></div><div class="sub">利用率</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,28.7L100.0,26.9L100,32Z"/><path class="line" d="M0.0,28.7L100.0,26.9"/></svg></div><div class="tile"><div class="lab">显存占用</div><div class="val">1.1<small>GB</small></div><div class="sub">共 24 GB</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU 温度</div><div class="val">41<small>°C</small></div><div class="sub">阈值 90°C · 忙区间均值</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU 功耗</div><div class="val">60<small>W</small></div><div class="sub"></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">PCIe→显存</div><div class="val">–<small>MB/s</small></div><div class="sub">Gen?</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">主机</div><div class="tile alt"><div class="lab">CPU</div><div class="val">8<small>%</small></div><div class="sub">负载</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">系统内存</div><div class="val">18.6<small>GB</small></div><div class="sub">共 63.3 GB · 水位 29%</div><div class="pbar ram"><i style="width:29.4%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">磁盘读取</div><div class="val">–<small>MB/s</small></div><div class="sub">需 psutil</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">专家缓存</div><div class="tile alt"><div class="lab">显存专家缓存</div><div class="val">–<small>槽</small></div><div class="sub">–</div><div class="pbar warm none"><i style="width:0.0%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na" title="该引擎未报告这一字段"><span class="k">排队</span><b>–</b></div><div class="stat"><span class="k">在飞</span><b>–</b></div><div class="stat"><span class="k">并发</span><b>–</b></div></div></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote na">引擎未上报会话停放缓存——较旧的引擎没有这些字段</p></section><section class="facepart"><div class="facetag">totals line</div>本次会话尚无请求——统计从引擎启动起累计</section><section class="facepart"><div class="facetag">request table</div><table><tr class="t-empty"><td colspan="9">尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>尚无请求记录——统计从引擎启动起累计</section></article></div><div class=col><article class="face"><h3>busy|en</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="slowest/fastest decode in the retained window (derived)"><span class="k">decode min·max</span><b>41.6 – 45.7</b></div><div class="stat na" title="slowest/fastest prefill in the retained window (derived)"><span class="k">prefill min·max</span><b>984 – 2042</b></div><div class="stat na"><span class="k">samples</span><b>3</b><span class="s">retained window · engine-capped</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-ok" role="status">all quiet</span><span class="hchips">temp, RAM and power all inside limits</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">model</div><div class="tile"><div class="lab">model</div><div class="val">stub:aaa-m1</div><div class="sub">SomeGPU 24G</div></div><div class="tile"><div class="lab">context window</div><div class="val">262.1K</div><div class="sub">context · as the engine reports</div></div><div class="tile"><div class="lab">engine version</div><div class="val">v0.1.56</div><div class="sub">as the engine reports</div></div></div><div class="mgrp" style="--c:5"><div class="mband">run stats</div><div class="tile"><div class="lab">decode run avg</div><div class="val">41.6 t/s</div><div class="sub">generated tok over decode time</div></div><div class="tile"><div class="lab">prefill run avg</div><div class="val">463 t/s</div><div class="sub">tokens actually read</div></div><div class="tile"><div class="lab">per request</div><div class="val">3.4K in · 1.5K out</div><div class="sub">mean in/out per request</div></div><div class="tile"><div class="lab">prefix reuse</div><div class="val">54%</div><div class="sub">of prompt tokens reused</div></div><div class="tile"><div class="lab">run window</div><div class="val">10:26</div><div class="sub">since · 12 reqs</div></div></div></div><section class="mgrp"><div class="mband">inference</div><div class="tile"><div class="lab">decode speed</div><div class="val">41.7<small>tok/s</small></div><div class="sub">current decode</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.3L50.0,5.1L100.0,4.0L100,32Z"/><path class="line" d="M0.0,6.3L50.0,5.1L100.0,4.0"/></svg></div><div class="tile"><div class="lab">prefill speed</div><div class="val">1980<small>tok/s</small></div><div class="sub">prefill · run mean</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.0L100.0,4.1L100,32Z"/><path class="line" d="M0.0,4.0L100.0,4.1"/></svg></div><div class="tile"><div class="lab">ctx fill</div><div class="val">3<small>%</small></div><div class="sub">6.9K / 256K tok</div><div class="pbar seg"><i class="reuse" style="width:1.2%"></i><i class="rd" style="width:1.2%"></i><i class="an" style="width:0.3%"></i></div><div class="ctx-leg"><span class="cl reuse"><i class="k reuse"></i>cached<em>3.0K</em></span><span class="cl rd"><i class="k rd"></i>reading<em>3.0K</em></span><span class="cl an now"><i class="k an"></i>answer<em>812</em></span><span class="cl fr"><i class="k fr"></i>free<em>255.2K</em></span></div></div></section><section class="mgrp"><div class="mband">GPU & VRAM</div><div class="tile"><div class="lab">GPU load</div><div class="val">78<small>%</small></div><div class="sub">SomeGPU 24G</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,14.4L50.0,11.8L100.0,9.7L100,32Z"/><path class="line" d="M0.0,14.4L50.0,11.8L100.0,9.7"/></svg></div><div class="tile"><div class="lab">VRAM use</div><div class="val">22.0<small>GB</small></div><div class="sub">7,711 experts cached</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.8L100.0,6.2L100,32Z"/><path class="line" d="M0.0,6.8L100.0,6.2"/></svg></div><div class="tile"><div class="lab">GPU temp</div><div class="val">74<small>°C</small></div><div class="sub">thresh 90°C · 74°</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,9.8L50.0,9.2L100.0,8.6L100,32Z"/><path class="line" d="M0.0,9.8L50.0,9.2L100.0,8.6"/></svg></div><div class="tile"><div class="lab">GPU power</div><div class="val">313<small>W</small></div><div class="sub">cap 350 W · 313 W</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,8.5L50.0,7.3L100.0,6.8L100,32Z"/><path class="line" d="M0.0,8.5L50.0,7.3L100.0,6.8"/></svg></div><div class="tile"><div class="lab">PCIe→VRAM</div><div class="val">9.8<small>MB/s</small></div><div class="sub">Gen4 x16</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,21.1L50.0,27.0L100.0,29.3L100,32Z"/><path class="line" d="M0.0,21.1L50.0,27.0L100.0,29.3"/></svg></div></section><section class="mgrp"><div class="mband">host</div><div class="tile alt"><div class="lab">CPU</div><div class="val">62<small>%</small></div><div class="sub">10 cores · 20 threads</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,19.6L50.0,15.7L100.0,14.0L100,32Z"/><path class="line" d="M0.0,19.6L50.0,15.7L100.0,14.0"/></svg></div><div class="tile"><div class="lab">system RAM</div><div class="val">56.8<small>GB</small></div><div class="sub">total 63.3 GB · floor 90%</div><div class="pbar ram"><i style="width:89.7%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">disk read</div><div class="val">43<small>MB/s</small></div><div class="sub">write 3.1 MB/s</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,27.9L50.0,24.5L100.0,18.8L100,32Z"/><path class="line" d="M0.0,27.9L50.0,24.5L100.0,18.8"/></svg></div></section><section class="mgrp"><div class="mband">expert cache</div><div class="tile alt"><div class="lab">expert cache</div><div class="val">7,711<small>slots</small></div><div class="sub">14.1 GB · 59% VRAM</div><div class="pbar warm"><i style="width:58.8%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat warn"><span class="k">queued</span><b>2</b></div><div class="stat"><span class="k">in flight</span><b>3</b></div><div class="stat"><span class="k">concurrency</span><b>2/4</b></div><div class="stat" title="over cap → 429 admission_full · wait timeout → 429 queue_wait_timeout"><span class="k">admission cap</span><b>32</b></div></div></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote">14 of 40 requests reused part of their prompt</p><div class="qstats"><div class="stat"><span class="k">parked</span><b>2/8</b></div><div class="stat"><span class="k">parked size</span><b>3.0 GiB</b><span class="s">budget 4.0 GiB</span><div class="pbar warm"><i style="width:75.0%"></i></div></div><div class="stat"><span class="k">parks</span><b>12</b></div><div class="stat"><span class="k">restores</span><b>9</b></div><div class="stat"><span class="k">evictions</span><b>0</b></div><div class="stat warn"><span class="k">refused</span><b>3</b><span class="s">RAM floor 4 · budget 9</span></div><div class="stat" title="the engine reports no prompt-token total"><span class="k">prefix reuse since start</span><b>3.1K tok</b><span class="s">–</span></div></div><p class="mnote">last: parked 22:13 ago · 1,204 tok</p></section><section class="facepart"><div class="facetag">totals line</div>since Nov 24 10:26 · <b>12</b> reqs · prompt reads <b>19,000</b> tok @ 463 tok/s (cached <b>22,000</b>) · generated <b>18,400</b> tok @ 41.6 tok/s</section><section class="facepart"><div class="facetag">request table</div><table><tr><td>16:00:00</td><td><span class="fin ok">done</span></td><td>6,100</td><td>3,050</td><td>812</td><td>984</td><td>41.6</td><td>91.2% <span style="color:var(--dim)">+8.4% PCIe</span></td><td>22.6s</td></tr><tr><td>15:00:00</td><td><span class="fin len">limit</span></td><td>980</td><td>0</td><td>4,096</td><td>2042</td><td>41.8</td><td>–</td><td>98.5s</td></tr><tr><td>14:00:00</td><td><span class="fin stop">stopped</span></td><td>1,204</td><td>1,024</td><td>64</td><td>2000</td><td>45.7</td><td>50.0%</td><td>1.6s</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>kept 44 rows · table shows the latest 12 rows</section></article><article class="face"><h3>nometrics|en</h3><section class="facepart"><div class="facetag">run-window spans</div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-alarm" role="status">metrics feed lost</span><span class="hchips">no readings — check the key, or whether the engine is up</span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">model</div><div class="tile ph"><div class="lab">model</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">context window</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">engine version</div><div class="val">–</div><div class="sub">lights up once loaded</div></div></div><div class="mgrp" style="--c:5"><div class="mband">run stats</div><div class="tile ph"><div class="lab">decode run avg</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">prefill run avg</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">per request</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">prefix reuse</div><div class="val">–</div><div class="sub">lights up once loaded</div></div><div class="tile ph"><div class="lab">run window</div><div class="val">–</div><div class="sub">lights up once loaded</div></div></div></div><section class="mgrp"><div class="mband">inference</div><div class="tile ph"><div class="lab">decode speed</div><div class="val">–<small>tok/s</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">prefill speed</div><div class="val">–<small>tok/s</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">ctx fill</div><div class="val">–<small>%</small></div><div class="sub">recent req / window</div><div class="pbar none"><i style="width:0"></i></div></div></section><section class="mgrp"><div class="mband">GPU & VRAM</div><div class="tile ph"><div class="lab">GPU load</div><div class="val">–<small>%</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">VRAM use</div><div class="val">–<small>GB</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">GPU temp</div><div class="val">–<small>°C</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">GPU power</div><div class="val">–<small>W</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">PCIe→VRAM</div><div class="val">–<small>MB/s</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">host</div><div class="tile ph alt"><div class="lab">CPU</div><div class="val">–<small>%</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile ph"><div class="lab">system RAM</div><div class="val">–<small>GB</small></div><div class="sub">engine floor</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div><div class="tile ph"><div class="lab">disk read</div><div class="val">–<small>MB/s</small></div><div class="sub">lights up once loaded</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">expert cache</div><div class="tile ph alt"><div class="lab">expert cache</div><div class="val">–<small>slots</small></div><div class="sub">hot experts / VRAM</div><div class="pbar none"><i style="width:0"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na"><span class="k">queued</span><b>–</b></div><div class="stat na"><span class="k">in flight</span><b>–</b></div><div class="stat na"><span class="k">concurrency</span><b>–</b></div></div><p class="mnote na">queue lights up once the engine answers metrics</p></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote na">parking-cache readings light up once loaded</p></section><section class="facepart"><div class="facetag">totals line</div></section><section class="facepart"><div class="facetag">request table</div><table><tr class="t-empty"><td colspan="9">no requests yet — every generation lands here, one row at a time</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>no requests yet — counters run since engine start</section></article><article class="face"><h3>off|en</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="slowest/fastest decode in the retained window (derived)"><span class="k">decode min·max</span><b>–</b></div><div class="stat na" title="slowest/fastest prefill in the retained window (derived)"><span class="k">prefill min·max</span><b>2048 – 2048</b></div><div class="stat na"><span class="k">samples</span><b>–</b><span class="s">retained window · engine-capped</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-warn" role="status">something stirs</span><span class="hchips">RAM level over the line</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">model</div><div class="tile"><div class="lab">model</div><div class="val">–</div><div class="sub">SomeGPU 24G</div></div><div class="tile"><div class="lab">context window</div><div class="val">131.1K</div><div class="sub">context · as the engine reports</div></div><div class="tile"><div class="lab">engine version</div><div class="val">v0.1.56</div><div class="sub">as the engine reports</div></div></div><div class="mgrp" style="--c:5"><div class="mband">run stats</div><div class="tile"><div class="lab">decode run avg</div><div class="val">–</div><div class="sub">generated tok over decode time</div></div><div class="tile"><div class="lab">prefill run avg</div><div class="val">2048 t/s</div><div class="sub">tokens actually read</div></div><div class="tile"><div class="lab">per request</div><div class="val">8.2K in · 0 out</div><div class="sub">mean in/out per request</div></div><div class="tile"><div class="lab">prefix reuse</div><div class="val">0%</div><div class="sub">of prompt tokens reused</div></div><div class="tile"><div class="lab">run window</div><div class="val">15:43</div><div class="sub">since · 3 reqs</div></div></div></div><p class="mpcie warn">card 1: weakest PCIe link Gen3/Gen4 · x8x16 (below this card slot capability)</p><section class="mgrp"><div class="mband">inference</div><div class="tile"><div class="lab">decode speed</div><div class="val">–<small>tok/s</small></div><div class="sub">last req</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,30.0L100.0,30.0L100,32Z"/><path class="line" d="M0.0,30.0L100.0,30.0"/></svg></div><div class="tile"><div class="lab">prefill speed</div><div class="val">2110<small>tok/s</small></div><div class="sub">prefill · run mean</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">ctx fill</div><div class="val">19<small>%</small></div><div class="sub">24.6K / 128K tok</div><div class="pbar seg"><i class="reuse" style="width:0.0%"></i><i class="rd" style="width:0.0%"></i><i class="an" style="width:0.0%"></i></div><div class="ctx-leg"><span class="cl reuse now"><i class="k off"></i>cached<em>' + DASH + '</em></span><span class="cl rd"><i class="k off"></i>reading<em>' + DASH + '</em></span><span class="cl an"><i class="k off"></i>answer<em>' + DASH + '</em></span><span class="cl fr now"><i class="k fr"></i>free<em>106.5K</em></span></div></div></section><section class="mgrp"><div class="mband">GPU & VRAM</div><div class="tile"><div class="lab">GPU load</div><div class="val">96<small>%</small></div><div class="sub">SomeGPU 24G</div><div class="gpusub"><div class="gpucard"><span class="gi">#0</span><span class="gv">9.3/24.0 vram</span><span class="gt">78°</span><span class="gl">Gen4 x16</span></div><div class="gpucard"><span class="gi">#1</span><span class="gv">22.4/24.0 vram</span><span class="gt">91°</span><span class="gl">Gen3 x8</span></div></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,6.6L100.0,5.0L100,32Z"/><path class="line" d="M0.0,6.6L100.0,5.0"/></svg></div><div class="tile"><div class="lab">VRAM use</div><div class="val">22.4<small>GB</small></div><div class="sub">3,072 experts cached</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU temp</div><div class="val">91<small>°C</small></div><div class="sub">thresh 90°C · 91°</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.9L100.0,4.0L100,32Z"/><path class="line" d="M0.0,4.9L100.0,4.0"/></svg></div><div class="tile"><div class="lab">GPU power</div><div class="val">344<small>W</small></div><div class="sub">cap 350 W · 344 W</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,5.5L100.0,4.4L100,32Z"/><path class="line" d="M0.0,5.5L100.0,4.4"/></svg></div><div class="tile"><div class="lab">PCIe→VRAM</div><div class="val">17609<small>MB/s</small></div><div class="sub">Gen4 x8</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,4.0L100.0,4.0L100,32Z"/><path class="line" d="M0.0,4.0L100.0,4.0"/></svg></div></section><section class="mgrp"><div class="mband">host</div><div class="tile alt"><div class="lab">CPU</div><div class="val">88<small>%</small></div><div class="sub">8 cores · 16 threads</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">system RAM</div><div class="val">61.5<small>GB</small></div><div class="sub">total 63.3 GB · floor 97%</div><div class="pbar ram hot"><i style="width:97.1%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">disk read</div><div class="val">0.4<small>MB/s</small></div><div class="sub"></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">expert cache</div><div class="tile alt"><div class="lab">expert cache</div><div class="val">3,072<small>slots</small></div><div class="sub">–</div><div class="pbar warm none"><i style="width:0.0%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na"><span class="k">queued</span><b>–</b></div><div class="stat na"><span class="k">in flight</span><b>–</b></div><div class="stat na"><span class="k">concurrency</span><b>–</b></div></div><p class="mnote na">engine off post</p><p class="mnote warn" role="status" title="an external image job still holds the card — engine requests are held at the door"><span class="sdot warn"></span>generation gate holding · 7s</p></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote"><span class="sdot na"></span>disabled — no parking budget was set at engine boot</p><p class="mnote">0 of 0 requests reused part of their prompt</p><div class="qstats"><div class="stat"><span class="k">parked</span><b>0/8</b></div><div class="stat"><span class="k">parked size</span><b>0 MiB</b><span class="s">budget 0 MiB</span><div class="pbar warm none"><i style="width:0.0%"></i></div></div><div class="stat"><span class="k">parks</span><b>0</b></div><div class="stat"><span class="k">restores</span><b>0</b></div><div class="stat"><span class="k">evictions</span><b>0</b></div><div class="stat na" title="this engine does not report this field"><span class="k">refused</span><b>–</b></div><div class="stat" title="the engine reports no prompt-token total"><span class="k">prefix reuse since start</span><b>0 tok</b><span class="s">–</span></div></div><p class="mnote">nothing parked yet</p></section><section class="facepart"><div class="facetag">totals line</div>since Nov 24 15:43 · <b>3</b> reqs · prompt reads <b>24,576</b> tok @ 2048 tok/s (cached <b>0</b>) · generated <b>0</b> tok</section><section class="facepart"><div class="facetag">request table</div><table><tr><td>16:01:40</td><td><span class="fin err">error</span></td><td>24,576</td><td>0</td><td>0</td><td>2048</td><td>–</td><td>–</td><td>12s</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr><tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr></table></section><section class="facepart"><div class="facetag">table note</div></section></article><article class="face"><h3>sparse|en</h3><section class="facepart"><div class="facetag">run-window spans</div><div class="stat na" title="slowest/fastest decode in the retained window (derived)"><span class="k">decode min·max</span><b>–</b></div><div class="stat na" title="slowest/fastest prefill in the retained window (derived)"><span class="k">prefill min·max</span><b>–</b></div><div class="stat na"><span class="k">samples</span><b>–</b><span class="s">retained window · engine-capped</span></div></section><section class="facepart"><div class="facetag">health verdict</div><span class="hbadge h-ok" role="status">all quiet</span><span class="hchips">temp, RAM and power all inside limits</span><span class="hage"></span></section><section class="facepart"><div class="facetag">the tile wall</div><div class="mrow"><div class="mgrp" style="--c:3"><div class="mband">model</div><div class="tile"><div class="lab">model</div><div class="val">stub:aaa-m1</div><div class="sub"></div></div><div class="tile"><div class="lab">context window</div><div class="val">–</div><div class="sub"></div></div><div class="tile"><div class="lab">engine version</div><div class="val">v0.1.40</div><div class="sub">as the engine reports</div></div></div><div class="mgrp" style="--c:5"><div class="mband">run stats</div><div class="tile"><div class="lab">decode run avg</div><div class="val">–</div><div class="sub">generated tok over decode time</div></div><div class="tile"><div class="lab">prefill run avg</div><div class="val">–</div><div class="sub">tokens actually read</div></div><div class="tile"><div class="lab">per request</div><div class="val">–</div><div class="sub">mean in/out per request</div></div><div class="tile"><div class="lab">prefix reuse</div><div class="val">–</div><div class="sub">of prompt tokens reused</div></div><div class="tile"><div class="lab">run window</div><div class="val">00:01</div><div class="sub"></div></div></div></div><section class="mgrp"><div class="mband">inference</div><div class="tile"><div class="lab">decode speed</div><div class="val">–<small>tok/s</small></div><div class="sub">awaiting first</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">prefill speed</div><div class="val">–<small>tok/s</small></div><div class="sub">awaiting first</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">ctx fill</div><div class="val">0<small>%</small></div><div class="sub">' + DASH + '</div><div class="pbar seg none"><i class="reuse" style="width:0%"></i><i class="rd" style="width:0%"></i><i class="an" style="width:0%"></i></div></div></section><section class="mgrp"><div class="mband">GPU & VRAM</div><div class="tile"><div class="lab">GPU load</div><div class="val">12<small>%</small></div><div class="sub">util</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L0.0,28.7L100.0,26.9L100,32Z"/><path class="line" d="M0.0,28.7L100.0,26.9"/></svg></div><div class="tile"><div class="lab">VRAM use</div><div class="val">1.1<small>GB</small></div><div class="sub">total 24 GB</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU temp</div><div class="val">41<small>°C</small></div><div class="sub">thresh 90°C · busy mean</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">GPU power</div><div class="val">60<small>W</small></div><div class="sub"></div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">PCIe→VRAM</div><div class="val">–<small>MB/s</small></div><div class="sub">Gen?</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">host</div><div class="tile alt"><div class="lab">CPU</div><div class="val">8<small>%</small></div><div class="sub">load</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div><div class="tile"><div class="lab">system RAM</div><div class="val">18.6<small>GB</small></div><div class="sub">total 63.3 GB · floor 29%</div><div class="pbar ram"><i style="width:29.4%"></i><u class="tick" style="left:92%"></u></div></div><div class="tile"><div class="lab">disk read</div><div class="val">–<small>MB/s</small></div><div class="sub">psutil needed</div><svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="line" d="M0,30L100,30" style="stroke-dasharray:3 3;opacity:.55"/></svg></div></section><section class="mgrp"><div class="mband">expert cache</div><div class="tile alt"><div class="lab">expert cache</div><div class="val">–<small>slots</small></div><div class="sub">–</div><div class="pbar warm none"><i style="width:0.0%"></i></div></div></section></section><section class="facepart"><div class="facetag">queue card body</div><div class="qstats"><div class="stat na" title="this engine does not report this field"><span class="k">queued</span><b>–</b></div><div class="stat"><span class="k">in flight</span><b>–</b></div><div class="stat"><span class="k">concurrency</span><b>–</b></div></div></section><section class="facepart"><div class="facetag">parking-cache card body</div><p class="mnote na">engine does not report the conversation cache — older build, fields absent</p></section><section class="facepart"><div class="facetag">totals line</div>no requests this session — counters run since engine start</section><section class="facepart"><div class="facetag">request table</div><table><tr class="t-empty"><td colspan="9">no requests yet — every generation lands here, one row at a time</td></tr></table></section><section class="facepart"><div class="facetag">table note</div>no requests yet — counters run since engine start</section></article></div></div></body></html>
