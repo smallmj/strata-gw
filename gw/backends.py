@@ -60,11 +60,24 @@ def managed_config(cfg_path: str, out_dir: str | None = None) -> str:
             cfg = json.load(f)
         if not isinstance(cfg, dict) or not cfg.get("model_name"):
             raise ValueError("not a run config: model_name missing")
-        cfg["exe"] = config.COMPONENT_REFERENCE
+        # shape engines (e.g. component:strata-q4-lite) name their own component; only normalise
+        # plain paths / the main-engine reference to the main engine.
+        _src_exe = cfg.get("exe")
+        if not (isinstance(_src_exe, str) and _src_exe.startswith("component:") and _src_exe != config.COMPONENT_REFERENCE):
+            cfg["exe"] = config.COMPONENT_REFERENCE
         vision = cfg.get("vision")
         if isinstance(vision, dict):
             old = vision.get("exe")
-            reader = os.path.join(pkg, "strata-vision.exe") if pkg else None
+            # a shape engine (component:strata-q4-lite) builds its picture reader
+            # against ITS OWN trunk: take strata-vision.exe from the same shape
+            # package, never the main engine's (another build's binary).
+            reader_pkg = pkg
+            _exe_ref = cfg.get("exe")
+            if isinstance(_exe_ref, str) and _exe_ref.startswith("component:") \
+                    and _exe_ref != config.COMPONENT_REFERENCE:
+                shape = _exe_ref.split(":", 1)[1].replace("strata-", "").replace("-", "_")
+                reader_pkg = config.component_shape_engine_dir(shape) or pkg
+            reader = os.path.join(reader_pkg, "strata-vision.exe") if reader_pkg else None
             if reader and os.path.isfile(reader) and isinstance(old, str) and old \
                     and not old.startswith("component:") and os.path.isabs(old):
                 vision["exe"] = reader
