@@ -52,10 +52,18 @@ dependencies; all it asks for is your own Strata engine install.
   Chinese self-report, then translates it, both landing in their language
   slots; an off-post card gets a third-person dossier ghost-written by whoever
   is on duty, from codename and common sense alone.
-- **One page, everything**: live monitor (tokens/s, VRAM, RAM, expert cache,
-  thermals), events feed, OpenAI-compatible proxy, a scrolling drawer-organised
-  ⚙ popover (token · language · video · pet), a draggable desk-pet chat, full
-  EN/中文 bilingual UI, theme colour all the way through, sane at narrow widths.
+- **Live monitor, engine's own words**: field-for-field parity with Strata's
+  monitor page — a Model card (resident model / engine version / context
+  window), the context window split into four segments (prefix reuse / reading
+  / answer / free), min·max and run-average decode & prefill speeds, busy-time
+  power and temperature means, per-card readings with the weakest PCIe link,
+  a request table with "show all", and the conversation-cache card — every
+  figure fed by the running engine's own answers, never synthesised; the
+  gateway-only queue / MCP / health badge stay.
+- **One page, everything**: events feed, OpenAI-compatible proxy, a scrolling
+  drawer-organised ⚙ popover (token · language · video · pet), a draggable
+  desk-pet chat, full EN/中文 bilingual UI, theme colour all the way through,
+  sane at narrow widths.
 
 ## The operative worldview
 
