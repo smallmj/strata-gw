@@ -154,12 +154,25 @@ class Backend:
         rope_scale = arg("--rope-scale")
         if rope and rope_scale:
             rope = rope + " x" + rope_scale
+        drafting = cfg.get("drafting") or ("mtp" if arg("--mtp") else None)
+        if not drafting or drafting == "off":
+            # Shape engines keep the draft layer in a sidecar key ("*_mtp" holds
+            # the drafter's path, "*_mtp_mode" its switch) instead of the classic
+            # "drafting" value: report the sidecar so the card does not say "off"
+            # while the drafter runs. The app's "mtp": false switch and a mode of
+            # "off" still win, exactly as the serve layer resolves them at start.
+            if cfg.get("mtp") is not False:
+                for k, v in cfg.items():
+                    if k.endswith("_mtp") and isinstance(v, str) and v.strip() \
+                            and str(cfg.get(k + "_mode") or "auto").lower() != "off":
+                        drafting = "mtp"
+                        break
         facts = {
             "quant": quant,
             "max_context": int(mc) if mc and mc.isdigit() else None,
             "kv": arg("--kv"),
             "rope": rope,
-            "drafting": cfg.get("drafting") or ("mtp" if arg("--mtp") else None),
+            "drafting": drafting,
             "spec": arg("--spec"),
             "idle_unload_s": cfg.get("idle_unload_s"),
             "reasoning_effort": cfg.get("reasoning_effort"),

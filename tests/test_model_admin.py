@@ -228,6 +228,41 @@ try:
         time.sleep(0.4)
     ok(seen.get("max_context") == 262144,
        "T3d3 edited context reaches the card facts after the watch rescan (no stale cache)")
+
+    # T3e: shape engines keep the draft layer in a sidecar key ("*_mtp" path +
+    # "*_mtp_mode" switch) instead of the classic "drafting" value - the card
+    # facts must report the sidecar as "mtp", not the classic "off", while the
+    # drafter runs; a mode of "off" (or the app's "mtp": false) still stays off.
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--max-context", "524288", "--kv", "k8v4", "--spec", "4"],
+                   "drafting": "off", "zzshape_mtp": "C:/fake/shape-mtp",
+                   "zzshape_mtp_mode": "auto"}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("drafting") == "mtp":
+            break
+        time.sleep(0.4)
+    ok(seen.get("drafting") == "mtp" and seen.get("spec") == "4",
+       "T3e1 sidecar draft key reaches the card facts as mtp (not the classic off)")
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--max-context", "524288", "--kv", "k8v4", "--spec", "4"],
+                   "drafting": "off", "zzshape_mtp": "C:/fake/shape-mtp",
+                   "zzshape_mtp_mode": "off"}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("drafting") == "off":
+            break
+        time.sleep(0.4)
+    ok(seen.get("drafting") == "off",
+       "T3e2 a sidecar mode of off keeps the card at off")
 finally:
     gw4.close()
     shutil.rmtree(shome4, ignore_errors=True)
