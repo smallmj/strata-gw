@@ -20,6 +20,7 @@ from . import events
 _lock = threading.Lock()                      # guards BACKENDS and port state
 _spawn_locks: dict[str, threading.Lock] = {}  # one spawn at a time per config
 _CFG_FACTS: dict[str, dict] = {}              # static card facts, per config path
+_LAST_REQ_CACHE: dict[str, tuple[float, float | None]] = {}   # (monotonic, last_request_at) per config path
 
 
 def managed_config(cfg_path: str, out_dir: str | None = None) -> str:
@@ -180,6 +181,53 @@ class Backend:
             if m.get("id") == self.name:
                 return ((m.get("status") or {}).get("value")) == "loaded"
         return False
+
+    def last_request_at(self) -> float | None:
+        """Strata's OWN idle-clock anchor (GET /v1/status activity.last_request_at):
+        the engine refreshes it for activity the gateway never sees - a /load, a
+        vision encode, an engine-side poke - so our last_fwd under-reports and the
+        countdown would show an earlier clock-out than the engine keeps. Cached
+        for RESIDENT_TTL_S: the console polls /router/backends every 2 s and this
+        is a whole status document. None when the endpoint is absent (older engine,
+        the stub) so the caller falls back to last_fwd."""
+        now = time.monotonic()
+        hit = _LAST_REQ_CACHE.get(self.cfg_path)
+        if hit is not None and now - hit[0] < config.RESIDENT_TTL_S:
+            return hit[1]
+        val = None
+        try:
+            req = urlrequest.Request(
+                f"{self.base}/v1/status",
+                headers={"Authorization": f"Bearer {self.key}"} if self.key else {})
+            with config.OPENER.open(req, timeout=5) as r:
+                doc = json.loads(r.read() or b"{}")
+            act = doc.get("activity") if isinstance(doc, dict) else None
+            if isinstance(act, dict):
+                raw = act.get("last_request_at")
+                if isinstance(raw, (int, float)) and raw > 0:
+                    val = float(raw)
+        except (URLError, OSError, ValueError):
+            val = None
+        _LAST_REQ_CACHE[self.cfg_path] = (now, val)
+        return val
+
+    def vision_mode(self) -> str:
+        """The vision capability as the model's own config declares it, without
+        touching the engine: 'none' (no vision section), 'on-demand' (vision.elastic:
+        the encoder starts with the first picture and stops after elastic_idle_s),
+        or 'resident' (an encoder that lives and dies with the engine). Elastic is
+        a different creature from resident - a two-state 有/无 would claim the encoder
+        always holds VRAM under on-demand, which is false - so the console shows
+        three. Read straight from the config file (offline-safe, like cfg_facts)."""
+        try:
+            with open(self.cfg_path, encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            return "none"
+        vis = cfg.get("vision") if isinstance(cfg, dict) else None
+        if not isinstance(vis, dict):
+            return "none"
+        return "on-demand" if vis.get("elastic") is True else "resident"
 
     def spawn(self) -> None:
         lock = _spawn_locks.setdefault(self.cfg_path, threading.Lock())
@@ -516,6 +564,8 @@ def rescan() -> int:
     _CFG_FACTS.clear()     # a hand-edited json must reach the card facts too:
                            # the cache is keyed by cfg_path, so keeping it across
                            # rescans would serve pre-edit facts forever (T3d)
+    _LAST_REQ_CACHE.clear()  # same law for the engine's clock: a rescan must not
+                             # trust a last_request_at read against the old config
     invalidate_resident()
     return len(BACKENDS)
 
@@ -704,10 +754,12 @@ def router_info() -> dict:
                 d = json.loads(r.read().decode("utf-8", "replace"))
             models[b.name] = {"alive": True, "max_context": d.get("max_context"),
                               "images": d.get("images"), "loaded": d.get("loaded"),
+                              "vision_mode": b.vision_mode(),
                               "image_generation": d.get("image_generation"),
                               "cfg": b.cfg_facts()}
         except (HTTPError, URLError, OSError, ValueError):
-            models[b.name] = {"alive": False, "cfg": b.cfg_facts()}
+            models[b.name] = {"alive": False, "cfg": b.cfg_facts(),
+                              "vision_mode": b.vision_mode()}
     from . import gpu_free
     st = gpu_free.settings()
     return {"build": build, "app": app_version(), "models": models, "port": config.ROUTER_PORT,

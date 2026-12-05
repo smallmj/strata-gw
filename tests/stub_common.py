@@ -115,6 +115,7 @@ class Stub:
     def __init__(self, name, port):
         self.name, self.port, self.loaded = name, port, False
         self.load_calls, self.unload_calls = 0, 0
+        self.served, self.last_req_at = 0, 0.0      # the engine's own activity counters (/v1/status)
         self.shared, self.posts = {}, []
         self.max_context = 524288
         self.cc_mode, self.heat = "on", "on"    # metrics cache tri-state / heat tri-state (on|false|off)
@@ -153,6 +154,17 @@ class Stub:
                     return self._send(200, _mcp_payload(outer.mcp_mode))
                 if p == "/status":
                     return self._send(200, {"busy": False, "who": outer.name})
+                if p == "/v1/status":
+                    # Strata's richer status: the engine's OWN idle anchor. The
+                    # gateway now prefers activity.last_request_at over its own
+                    # last_fwd; the stub mirrors that field so the pin can prove
+                    # the wiring, and bumps it on every served inference.
+                    return self._send(200, {
+                        "service": "strata", "model": outer.name, "loaded": outer.loaded,
+                        "vision": {"enabled": True, "available": True, "error": None},
+                        "activity": {"requests": outer.served,
+                                     "in_flight": 0,
+                                     "last_request_at": int(outer.last_req_at) if outer.last_req_at else None}})
                 if p == "/metrics":
                     _m = {
                         "engine": {"model": outer.name, "max_context": outer.max_context,
@@ -257,6 +269,8 @@ class Stub:
                         except ValueError: outer.shared = {}
                     return self._send(200, {"ok": True})
                 if p == "/v1/chat/completions":
+                    outer.served += 1                    # the engine's own activity clock ticks
+                    outer.last_req_at = time.time()
                     inner = json.dumps({"tags": ["on-device", "quantized", "self-described"],
                                         "dossier": "Demo stub self-description: an offline "
                                                    "quantized model that lives entirely on "

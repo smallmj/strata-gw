@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE = {"loaded": False, "name": "sim-model", "max_context": 131072,
-         "version": "0.0.0-sim", "port": 0}
+         "version": "0.0.0-sim", "port": 0, "served": 0, "last_req_at": 0.0}
 
 # truth-up switches (#16, mirrors tests/stub_common.py): the degraded faces
 # T3/T4/T7 render against. CCACHE=on|off|absent drives /metrics
@@ -170,6 +170,14 @@ class H(BaseHTTPRequestHandler):
                                     "note": "sim engine: no tunables"})
         if p == "/status":
             return self._send(200, {"busy": False, "who": STATE["name"]})
+        if p == "/v1/status":
+            # mirror of the in-test Stub's endpoint (K-SIM5 keeps them identical):
+            # the engine's own idle anchor, bumped on every served inference.
+            return self._send(200, {"service": "strata", "model": STATE["name"],
+                                    "loaded": STATE["loaded"],
+                                    "vision": {"enabled": True, "available": True, "error": None},
+                                    "activity": {"requests": STATE["served"], "in_flight": 0,
+                                                 "last_request_at": int(STATE["last_req_at"]) if STATE["last_req_at"] else None}})
         if p == "/mcp":
             # tri-state switch (T5): SIM_STRATA_MCP=full answers the mixed
             # servers face; =absent 404s like an old engine without the route.
@@ -270,6 +278,8 @@ class H(BaseHTTPRequestHandler):
         body = self.rfile.read(n)
         p = self.path.split("?")[0]
         if p == "/v1/chat/completions":
+            STATE["served"] += 1
+            STATE["last_req_at"] = time.time()
             prompt = ""
             try:
                 d = json.loads(body.decode() or b"{}")

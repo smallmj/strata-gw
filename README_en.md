@@ -103,7 +103,10 @@ model in from its card (or `POST router/load {"model":"mymodel"}`;
 - **Exclusive residency:** swap = retire the resident → verify the VRAM hand
   back → cold-load the new recruit (minutes; the card timer reports).
 - **Idle reclaim:** `idle_unload_s` frees the card on schedule; hot clock-ins
-  after that take seconds.
+  after that take seconds. The console's countdown prefers the engine's own
+  `activity.last_request_at` (`/v1/status`) — it counts vision turns, `/load`
+  and engine-side pokes the gateway never forwards — and falls back to the last
+  inference the gateway carried only when the engine has no such endpoint.
 - **Handover:** `gpu_free.urls` in gateway.json points at anything that
   answers `/free`.
 - **Clean boot (the legacy semantics):** before scanning anything, the
@@ -113,7 +116,10 @@ model in from its card (or `POST router/load {"model":"mymodel"}`;
   VRAM card comes back genuinely free. Before every model load it also
   reaps orphaned engines (processes whose parent already died — the silent
   VRAM squatters), and when the GPU itself is still short it names the
-  actual card-holders in the console. Set `STRATA_SWEEP=0` (env) or
+  actual card-holders in the console. If the orphan sweep and the external
+  holder both come up short AND no model of this home is resident (so an
+  encoder cannot be serving anyone), it reaps a wedged elastic vision encoder
+  and retries the card once. Set `STRATA_SWEEP=0` (env) or
   `"sweep": false` (gateway.json) for side-by-side gateways that must
   never touch each other's engines.
 - Optional endpoints your engine may not implement (`/settings`, `/config`,

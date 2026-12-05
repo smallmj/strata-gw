@@ -95,8 +95,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def _forward_raw(self, backend: backends.Backend, method: str, path_qs: str, body: bytes,
                      extra_timeout: float = 900.0) -> int:
-        """Stream the backend's answer through, byte for byte."""
-        headers = {"Content-Type": self.headers.get("Content-Type", "application/json")}
+        """Stream the backend's answer through, byte for byte.
+
+        A JSON content-type is sent on every call. Strata's control endpoints
+        (/load, /unload, /settings, /config) refuse anything else with a 415 in
+        _own_page: a form or simple cross-site request cannot carry
+        application/json without a CORS preflight the server never grants. Our
+        forwarded calls are no browser (no Origin header), so _foreign_origin
+        passes them - but the JSON type must be present for _own_page itself.
+        The gateway is Strata's own console on this machine, never a foreign page,
+        so it deliberately does not forward an Origin it might be handed."""
+        headers = {"Content-Type": self.headers.get("Content-Type", "application/json") or "application/json"}
         if self._auth():
             headers["Authorization"] = self._auth()
         req = urlrequest.Request(backend.base + path_qs, data=body if body else None,
@@ -245,13 +254,23 @@ class Handler(BaseHTTPRequestHandler):
             loaded = b.resident() if alive else None
             idle = (b.cfg_facts() or {}).get("idle_unload_s")
             off_in = None
-            if loaded is True and idle and b.last_fwd > 0:
-                # the engine clocks itself out N s after the last inference the
-                # gateway carried: an estimate (the timer runs inside the engine)
-                off_in = max(0, int(idle - (time.time() - b.last_fwd)))
+            if loaded is True and idle:
+                # The engine clocks itself out N s after ITS last request. Prefer
+                # the engine's own anchor (activity.last_request_at from /v1/status,
+                # which also counts vision turns, /load and engine-side pokes the
+                # gateway never forwards); only when that is unavailable (an older
+                # engine, the stub harness) fall back to the last inference we
+                # carried. Either way this is an estimate - the timer lives in the
+                # engine, which may also unload on its own schedule.
+                anchor = b.last_request_at()
+                if anchor is None and b.last_fwd > 0:
+                    anchor = b.last_fwd
+                if anchor is not None:
+                    off_in = max(0, int(idle - (time.time() - anchor)))
             blist.append({"model": b.name, "port": b.port, "alive": alive,
                           "loaded": loaded, "idle_unload_s": idle,
                           "off_in_s": off_in,
+                          "vision_mode": b.vision_mode(),
                           "busy": backends.busy_info(b.name)})
         self._json(200, {"status": "ok", "service": "strata-router", "port": config.ROUTER_PORT,
                          "backends": blist})
@@ -278,8 +297,20 @@ class Handler(BaseHTTPRequestHandler):
             sweep.sweep_orphans()
             backends.set_busy(target.name, "load", "waiting for the card")
             if not gpu_free.ensure_card():
-                raise gpu_free.CardNotFree("the external holder still holds the GPU "
-                                           "(a generation task may still be running)")
+                # The orphan sweep and the external holder both came up short. An
+                # elastic vision encoder that wedged (its wrapper alive, but the
+                # model it served gone) holds VRAM plan_orphans cannot touch. Only
+                # when NO model of this home is resident is an encoder provably
+                # serving no one - then reap it and try the card once more.
+                none_resident = not any(b.resident() is True
+                                        for b in backends.BACKENDS.values() if b is not target)
+                reaped = sweep.reclaim_stray_vision(none_resident)
+                if reaped and gpu_free.ensure_card():
+                    events.revent("gpu", f"{target.name}: the card came back after reaping "
+                                         f"{len(reaped)} stray vision encoder(s)")
+                else:
+                    raise gpu_free.CardNotFree("the external holder still holds the GPU "
+                                               "(a generation task may still be running)")
         backends.set_busy(target.name, "load", "moving the weights in")
 
     def _route(self, method: str) -> None:
