@@ -104,6 +104,42 @@ def managed_config(cfg_path: str, out_dir: str | None = None) -> str:
     return out
 
 
+# The quant fact reads the GGUF filenames the user's own config points at: a
+# tier token (ecosystem-wide bit-size shape, I/Q-prefixed) optionally preceded
+# by all-caps method tokens. No model or tier name is ever written into this
+# repo - only the shape is recognized. Multi-part split suffixes are stripped;
+# lowercase words (variant tags) are skipped; the walk stops at the first
+# mixed-case token (a model-name word).
+_QUANT_TIER_RE = re.compile(r"^(?:IQ|Q)\d+(?:_[A-Za-z0-9]+)*$")
+_QUANT_SPLIT_RE = re.compile(r"-\d{4,6}-of-\d{4,6}$")
+
+
+def _quant_from_gguf(arg, cfg):
+    """Method+tier from the GGUF filenames in the config, or None."""
+    cands = [v for v in (arg(f) for f in ("--native", "--native-dense-gguf", "--ple-gguf")) if v]
+    vm = (cfg.get("vision") or {}).get("model")
+    if vm:
+        cands.append(str(vm))
+    for c in cands:
+        stem = str(c).replace("\\", "/").rsplit("/", 1)[-1]
+        if stem.lower().endswith(".gguf"):
+            stem = stem[:-5]
+        stem = _QUANT_SPLIT_RE.sub("", stem)
+        toks = stem.split("-")
+        if not toks or not _QUANT_TIER_RE.match(toks[-1]):
+            continue
+        method = []
+        for t in reversed(toks[:-1]):
+            if t.isupper() and not any(ch.isdigit() for ch in t):
+                method.insert(0, t)
+            elif t.islower():
+                continue
+            else:
+                break
+        return "-".join(method + [toks[-1]])
+    return None
+
+
 class Backend:
     def __init__(self, cfg_path: str, cfg: dict, port: int):
         self.cfg_path = cfg_path
@@ -141,9 +177,9 @@ class Backend:
             i = a.index(flag) if flag in a else -1
             return a[i + 1] if 0 <= i and i + 1 < len(a) else None
 
-        quant = None
+        quant = _quant_from_gguf(arg, cfg)
         pack = arg("--pack")
-        if pack:
+        if not quant and pack:
             quant = str(pack).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or None
         if not quant and "-" in self.name:
             tail = self.name.rsplit("-", 1)[-1]
