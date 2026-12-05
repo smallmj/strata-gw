@@ -263,6 +263,87 @@ try:
         time.sleep(0.4)
     ok(seen.get("drafting") == "off",
        "T3e2 a sidecar mode of off keeps the card at off")
+
+    # T73: the quant fact is the method+tier read off the GGUF filenames the
+    # config points at - never the pack dir name (it may carry a model tag) and
+    # never the full model name. Tier tokens are ecosystem-wide in shape (an
+    # I/Q-prefixed bit-size name); all-caps tokens before them are the method;
+    # lowercase words (variant tags) are skipped; model-name words stop the walk.
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--native",
+                            "D:/fake/models/Test-Model-GSQ-RCO-IQ3_S-00001-of-00002.gguf"]}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("quant") == "GSQ-RCO-IQ3_S":
+            break
+        time.sleep(0.4)
+    ok(seen.get("quant") == "GSQ-RCO-IQ3_S",
+       "T73a quant = method+tier from the GGUF filename (no model name)")
+
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--native", "D:/fake/models/trunk40.gguf",
+                            "--ple-gguf",
+                            "D:/fake/models/Test-4B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"]}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("quant") == "UD-Q4_K_XL":
+            break
+        time.sleep(0.4)
+    ok(seen.get("quant") == "UD-Q4_K_XL",
+       "T73b a non-matching native part falls through to the ple GGUF")
+
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--native",
+                            "D:/fake/models/Test-Model-GSQ-RCO-abliterated-IQ3_S-00001-of-00002.gguf"]}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("quant") == "GSQ-RCO-IQ3_S":
+            break
+        time.sleep(0.4)
+    ok(seen.get("quant") == "GSQ-RCO-IQ3_S",
+       "T73c lowercase words (variant tags) are skipped, the method still reads")
+
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--pack", "/tmp/stub/pack-z9",
+                            "--native",
+                            "D:/fake/models/Test-Model-GSQ-RCO-IQ3_S-00001-of-00002.gguf"]}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("quant") == "GSQ-RCO-IQ3_S":
+            break
+        time.sleep(0.4)
+    ok(seen.get("quant") == "GSQ-RCO-IQ3_S",
+       "T73d the GGUF read wins over the pack dir name when both are present")
+
+    with open(wp, "w") as f:
+        json.dump({"model_name": "watch-t3", "api_key": "",
+                   "args": ["--pack", "/tmp/stub/pack-z9"]}, f)
+    deadline = time.time() + 8
+    seen = {}
+    while time.time() < deadline:
+        s, h = gw4.get("/router/info")
+        seen = ((json.loads(h).get("models") or {}).get("watch-t3") or {}).get("cfg") or {}
+        if seen.get("quant") == "pack-z9":
+            break
+        time.sleep(0.4)
+    ok(seen.get("quant") == "pack-z9",
+       "T73e no GGUF in sight: the pack dir basename fallback still serves")
 finally:
     gw4.close()
     shutil.rmtree(shome4, ignore_errors=True)
