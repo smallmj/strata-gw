@@ -13,10 +13,12 @@ from urllib import request as urlrequest
 # engine paints a yellow banner, it never blocks anything.
 # #28 moved the strata half to v0.2.23 on a static scan of that tag (four faces
 # diff-free, the drift was additive: a second preview family, two setup flags no
-# code here calls). The engine half stays 0.1.65 ON PURPOSE: an engine stamp is
-# the deployment box's own reported build, which lives in that box's
-# terminal/engine/BUILD.json - unreadable from this checkout, and an agent never
-# touches that box. No version is guessed here; it bumps off a box-reported line.
+# code here calls). Both halves then moved to v0.2.24 / 0.1.72 in the release-day
+# commit that carried this feature (caeeb65): the strata half on a diff-free static
+# scan of that tag, the engine half off the deployment box's OWN reported
+# terminal/engine/BUILD.json line. The rule that kept the engine half waiting
+# still holds - an engine stamp is only ever taken from that box's report, never
+# inferred from an upstream example or a screenshot.
 TESTED_UP_TO = {"engine": "0.1.72", "strata": "v0.2.24"}
 
 # repo root (the directory holding strata-router.py; gw/ lives under it)

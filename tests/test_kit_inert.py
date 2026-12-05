@@ -223,5 +223,27 @@ for _sub in ("", "terminal"):
     finally:
         shutil.rmtree(_tmp10, ignore_errors=True)
 
-print("ALL PASS")
+# ---- P12: the third stamp of the trio is pinned, not assumed ----------------
+# The rule (ADR-0002, spec §Compat tripwires, gw/config.py's own header) is that
+# the THREE stamps move in ONE commit: gw/config.py TESTED_UP_TO, this baseline,
+# and the sim-kit's protocol face. P11 pins the first two against each other; the
+# kit header drifted a whole generation behind them (v0.2.23 / 0.1.65 while the
+# other two read v0.2.24 / 0.1.72) with every suite green, because nothing read
+# it. A stamp no test reads is a stamp that rots: this pin reads it.
+sys.path.insert(0, REPO)
+from gw import config as _cfg12  # noqa: E402
 
+_kit12 = _read(os.path.join(KIT, "serve", "server.py"))
+_face12 = (_kit12.splitlines()[0] if _kit12 else "")
+ok(("%s" % _cfg12.TESTED_UP_TO["strata"]) in _face12
+   and ("%s" % _cfg12.TESTED_UP_TO["engine"]) in _face12,
+   "P12 the kit's protocol face names the same two versions as TESTED_UP_TO (strata %s,"
+   " engine %s) - the third stamp of the trio moves with the other two"
+   % (_cfg12.TESTED_UP_TO["strata"], _cfg12.TESTED_UP_TO["engine"]))
+ok(_face12.startswith("# protocol face:") or _kit12.startswith("# protocol face:"),
+   "P12b the kit states its protocol face on the first line, where the pin reads it")
+ok(bl["strata_tag"] == _cfg12.TESTED_UP_TO["strata"]
+   and bl["engine"] == _cfg12.TESTED_UP_TO["engine"],
+   "P12c compat-baseline and TESTED_UP_TO agree on both halves (no half-stamped release)")
+
+print("ALL PASS")
