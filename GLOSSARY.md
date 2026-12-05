@@ -47,6 +47,43 @@ the optional engine-queue cap (`max_queue`) whose overflow answers 429
 the gateway's own wait behind an external generator's queue before starting
 local generation (event kind `gate`). Not the engine queue.
 
+### Observation (the monitor board)
+
+**Monitor board / 引擎实况**:
+the console section that observes one selected backend live; its figures are
+what the running engine reports. _Avoid_: "dashboard", "engine page".
+**Model card / 模型卡**:
+the monitor card naming the resident model with its run facts (window, engine
+version, run statistics). Its content is read at runtime; the repo never holds a
+model or machine literal in its place.
+**Run window / 请求窗口**:
+the request history the engine itself retains, capped engine-side and sized by
+the engine's answer. The gateway keeps no copy that survives a reload.
+**Run average / 运行均值**:
+the token-weighted mean speed of the current totals window, as the engine
+computes it. _Avoid_: presenting a single request's speed as this.
+**Busy-run average / 忙区间均值**:
+a time-weighted mean of hardware readings sampled only while the engine is
+working. It is an observation of the console's watching span, never an engine
+statistic.
+**Speed range / 最低·最高**:
+the slowest and fastest decode and prefill speeds inside the Run window.
+**Context segments / 上下文四段**:
+the four ways a context window is occupied — prefix reuse, reading, answer,
+free. A segment split is a partition of an already-reported total, never a new
+reading. _Avoid_: calling the first segment "cache" (see Prefix reuse above).
+**PCIe bottleneck / 最弱链路**:
+the slowest card link named by the engine when an engine spans several cards.
+
+### Synthesis and derivation
+
+**Synthesis / 合成** (forbidden):
+presenting a figure the running engine never reported as if it were an engine
+reading. _Avoid_: fallback zeros, extrapolated samples, estimated values.
+**Derivation / 派生** (permitted):
+arithmetic over fields the engine reported, using the same formula Strata's own
+page applies, with a missing field still drawn as a dash. See ADR-0002.
+
 ### VRAM
 
 **Card yield / 让卡**:

@@ -185,7 +185,7 @@ document.getElementById("save").onclick=function(){
   try{localStorage.setItem("stratagw.key",keyEl.value.trim())}catch(e){}
   paintKeyChip();
   say(tt("Token 已保存在本浏览器。","token saved in this browser."),"");
-  _v1fail=0;      // §0.4 fail-and-stop RESUMES on events: the saved token
+  _v1fail=0;_widefail=0;      // §0.4 fail-and-stop RESUMES on events: the saved token
                   // re-arms the queue probe (Q8b) before this same pollMetrics
   pollMetrics();
   if(_mcp1)fetchMcp();   // a just-saved token can unlock the mcp.nodata face
@@ -193,6 +193,16 @@ document.getElementById("save").onclick=function(){
                          // a 401/no-token hidden face is a recovery face
 };
 document.getElementById("mon-keycta").onclick=function(){openSettings(true)};
+/* the run window's toggle (T4): one on-demand widened pull per totals window;
+   the button itself is drawn/hidden by renderMonitor from the engine's kept count.
+   The click moves BOTH faces of the table: monLimit widens the row cap to the
+   engine kept count and monRowsHint re-states which face the reader is on. */
+document.getElementById("mon-showall").onclick=function(){
+  SHOWALL=!SHOWALL;
+  var t=(mon.data&&mon.data.totals)||{};
+  if(SHOWALL&&(!_wide||_widekey!==selName||_widewin&&_widewin.since!==(t.since||null)))fetchWide();
+  renderMonitor();
+};
 function say(t,cls){msg.textContent=t;msg.className=cls||""}
 function setTxt(el,t){if(!el)return;if(el._v!==t){el._v=t;el.textContent=t}}
 function hdrs(needJson){var h={};var k=keyEl.value.trim();if(k)h.Authorization="Bearer "+k;
@@ -1209,7 +1219,7 @@ function refresh(){
 }
 function act(op,name){
   if(ops[name])return;
-  _v1fail=0;   // a lifecycle op re-arms the queue probe (Q8a): selecting an
+  _v1fail=0;_widefail=0;   // a lifecycle op re-arms the queue probe (Q8a): selecting an
                // off-post card 502-latches the catch-all; clocking in must
                // light in-flight/concurrency again on the next tick (§0.4)
   ops[name]={op:op,t0:Date.now()};
@@ -1242,20 +1252,70 @@ var TILES=[
 ];
 var BANDS=[
   {label:tt("推理速度","inference"),keys:["decode","prefill","ctx"]},
-  {label:tt("主机","host"),keys:["cpu","ram","disk"]},
-  {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","temp","power","pcie"]},
-  {label:tt("专家缓存","expert cache"),keys:["cache"]}
+  {label:tt("统计窗口","run window"),keys:["win","sample"]},
+  {label:tt("GPU 与显存","GPU & VRAM"),keys:["gpu","vram","power","cache"]},
+  {label:tt("主机","host"),keys:["cpu","ram","pcie","disk"]},
 ];
-function mgrp(b,by){
-  var t="";b.keys.forEach(function(k){t+=by[k]});
-  return '<div class="mgrp" style="--c:'+b.keys.length+'"><div class="mband">'+b.label+'</div>'+t+'</div>'
-}
-function bandRows(by){
-  var out=[];
-  for(var i=0;i<BANDS.length;i+=2){
-    out.push('<div class="mrow">'+mgrp(BANDS[i],by)+'<span class="mdiv"></span>'+mgrp(BANDS[i+1],by)+'</div>');
+
+
+/* One wall, in the order the engine's own monitor page reads: speeds, the GPU,
+   the host, the expert cache. The four band groups are retired as GROUPING - no
+   header lines, no dividers, no proportional splits - but each band keeps its
+   name as the section's accessible label, so the tiles are not a soup of
+   unnamed numbers. */
+function bandWall(by){
+  var out="";
+  for(var i=0;i<BANDS.length;i++){
+    var b=BANDS[i],t="";
+    b.keys.forEach(function(k){t+=by[k]});
+    out+='<section class="mgrp"><div class="mband">'+b.label+'</div>'+t+'</section>';
   }
   return out
+}
+var MF_TT={
+  name:[tt("模型名","model"),""],
+  engver:[tt("引擎版本","engine version"),""],perreq:[tt("每次请求","per request"),""],
+  reuse:[tt("前缀复用","prefix reuse"),""],win:[tt("统计窗口","run window"),""]
+};
+var MFLOWS=[
+  {label:tt("模型","model"),keys:["name","engver"]}
+];
+function flowBox(g,by){
+  var t="";g.keys.forEach(function(k){t+=by[k]});
+  return '<section class="mgrp"><div class="mband">'+g.label+'</div>'+t+'</section>'
+}
+function modelTile(k,val,sub,ph){
+  return '<div class="tile'+(ph?" ph":"")+' span2"><div class="lab">'+MF_TT[k][0]+'</div>'+
+    '<div class="val">'+val+'</div><div class="sub">'+sub+'</div></div>'
+}
+function modelRow(d,loaded){
+  var eng=(d&&d.engine)||{},t=(d&&d.totals)||{},st=(d&&d.hardware_static)||{};
+  var win=eng.max_context?kfmt(eng.max_context):"–";
+  var winSub=eng.max_context?tt("上下文 · 引擎自报","context · as the engine reports"):"";
+  var ver=eng.version?("v"+eng.version):"–";
+  var decAvg=(t.decode_ms&&t.output_tokens)?fnum(t.output_tokens/(t.decode_ms/1000),1)+" t/s":"–";
+  var readTok=(t.prompt_tokens||0)-(t.reused||0);
+  var preAvg=(t.prompt_ms>0&&readTok>0)?fnum(readTok/(t.prompt_ms/1000),0)+" t/s":"–";
+  var perreq=t.requests?(kfmt((t.prompt_tokens||0)/t.requests)+tt(" 进"," in")+" · "+
+              kfmt((t.output_tokens||0)/t.requests)+tt(" 出"," out")):"–";
+  var reuse=(t.prompt_tokens>0)?Math.round(100*(t.reused||0)/t.prompt_tokens)+"%":"–";
+  var winSince=t.since?tstr(t.since).slice(0,5):"–";
+  var winLab=tt("起","since")+" · ";
+  var winN=t.requests?(winLab+num(t.requests)+tt(" 请求"," reqs")):"";
+  var by={};
+  by.name=modelTile("name",(loaded!==false&&eng.model)?esc(eng.model):"–",st.gpu_name?esc(st.gpu_name):"",false);
+  by.engver=modelTile("engver",ver,tt("引擎自报","as the engine reports"),false);
+  var out=[];
+  for(var i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
+  return out.join("")
+}
+function modelRowPh(){
+  var by={},i;
+  var kk=[];MFLOWS.forEach(function(g){g.keys.forEach(function(k){kk.push(k)})});
+  for(i=0;i<kk.length;i++){by[kk[i]]=modelTile(kk[i],"–",tt("载入后点亮","lights up once loaded"),true)}
+  var out=[];
+  for(i=0;i<MFLOWS.length;i++){out.push(flowBox(MFLOWS[i],by))}
+  return out.join('')
 }
 var MONTS=0,HTEMP=90,HRAM=95,HPOW=95; /* at-a-glance worry thresholds: degC / % of system RAM / % of the GPU power cap */
 function paintHealth(d,hw,rp){
@@ -1303,20 +1363,431 @@ function spark(arr,max){
   var line="M"+pts.join("L");
   return '<svg viewBox="0 0 100 32" preserveAspectRatio="none"><path class="area" d="M0,32L'+pts.join("L")+'L100,32Z"/><path class="line" d="'+line+'"/></svg>';
 }
-function phTiles(){
+/* ---------------- monitor board panels (issue #26, T1) ----------------
+   The board face is a set of pure panels: the payload goes in, the markup
+   comes out. No panel fetches, no panel starts a timer, no panel touches the
+   DOM — renderMonitor only places what a panel returns, the way the engine
+   queue card (queuePanel) and the conversation-cache card (cachePanel) already
+   did. tests/panel_harness.py drives every panel on the same seam, and the
+   console suite holds the whole board to a golden face
+   (tests/fixtures/monitor_face_golden.json) so a refactor can be proven not to
+   move a number, a dash or a word.
+   ADR-0002: every figure is an engine field or arithmetic over the SAME poll
+   (Run average, Context segments); a field the engine never reported stays a
+   dash with its reason — never a fallback zero. */
+function monState(d,loaded){
+  var lv=(d&&d.live)||{};
+  var state=lv.state||"unloaded";
+  if(!loaded)state="unloaded";
+  return state;
+}
+function stateLabel(state){
+  var S={idle:tt("待机","standby"),reading:tt("读提示词","prompt decode"),generating:tt("生成中","generating"),queued:tt("排队中","queued"),unloaded:tt("已卸载","offloaded"),error:tt("异常","stale")};
+  return S[state]||state;
+}
+function ramPct(d){
+  var hw=(d&&d.hardware)||{};
+  return (hw.ram_total&&hw.ram_used!=null)?Math.min(100,100*hw.ram_used/hw.ram_total):0;
+}
+/* Context tile — the window the engine reports, filled with the tokens it
+   counts (live tokens while it works, the last request when it rests). */
+function dashTxt(){return tt("—","–")}
+
+function ctxParts(d,loaded){
+  var eng=(d&&d.engine)||{},lv=(d&&d.live)||{};
+  var requests=(d&&d.requests)||[],last=requests[0]||null;
+  var state=monState(d,loaded);
+  var ctx=eng.max_context||0,used=0;
+  if(state==="reading"||state==="generating")used=(lv.prompt_tokens||0)+(lv.generated||0);
+  else if(last)used=(last.prompt_tokens||0)+(last.output_tokens||0);
+  var cached=0,read=0,answer=0;
+  var stale=!!(eng.gen!=null&&last&&last.gen!=null&&last.gen!==eng.gen);
+  if(!stale){
+    if(state==="reading"||state==="generating"){
+      var pt=(lv.prompt_tokens||0);
+      cached=Math.min(lv.reused||0,pt);
+      read=(state==="generating")?(pt-cached):Math.min(Math.max(0,(lv.prompt_read||0)-cached),pt-cached);
+      answer=(state==="generating")?Math.max(0,lv.generated||0):0;
+    }else if(state==="idle"&&last){
+      /* the engine names the process a record came from: across a restart the
+         prefix cache is gone, so that occupancy must not read as reuse */
+      cached=(last.prompt_tokens||0)+(last.output_tokens||0);
+    }
+  }
+  return {ctx:ctx,used:used,cached:cached,read:read,answer:answer,
+          free:Math.max(0,ctx-used),stale:stale,
+          now:(stale?null:(state==="reading"?"read":(state==="generating"?"answer":null)))};
+}
+function ctxLegend(c,parts){
+  if(!c.ctx)return "";
+  var out='<div class="ctx-leg">';
+  parts.forEach(function(x){
+    if(c.stale&&x.k==="cached")return;
+    var v=c[x.k];
+    out+='<span class="cl '+x.cls+(c.now===x.now?" now":"")+'">'+
+      (v?'<i class="k '+x.cls+'"></i>':'<i class="k off"></i>')+x.lab+
+      '<em>'+(v?kfmt(v):dashTxt())+'</em></span>';
+  });
+  return out+'</div>'
+}
+function ctxTile(d,loaded){
+  var c=ctxParts(d,loaded);
+  var frac=c.ctx?Math.min(1,c.used/c.ctx):0;
+  var parts=[
+    {k:"cached",cls:"reuse",now:null,lab:tt("前缀复用","cached")},
+    {k:"read",cls:"rd",now:"read",lab:tt("读入中","reading")},
+    {k:"answer",cls:"an",now:"answer",lab:tt("生成中","answer")},
+    {k:"free",cls:"fr",now:null,lab:tt("余量","free")}
+  ];
+  return '<div class="tile ctxwrap span2"><div class="lab">' + tt("上下文填充","ctx fill") + '</div><div class="val">' +
+    Math.round(frac*100)+'<small>%</small></div><div class="sub">' +
+    (c.ctx?(kfmt(c.used)+" / "+Math.round(c.ctx/1024)+"K tok"):dashTxt()) + '</div>' +
+    '<div class="pbar seg'+(c.ctx?"":" none")+'"><i class="reuse" style="width:'+
+    (c.ctx?(100*c.cached/c.ctx).toFixed(1):0)+'%"></i><i class="rd" style="width:'+
+    (c.ctx?(100*c.read/c.ctx).toFixed(1):0)+'%"></i><i class="an" style="width:'+
+    (c.ctx?(100*c.answer/c.ctx).toFixed(1):0)+'%"></i></div>' +
+    ctxLegend(c,parts) + '</div>';
+}
+function cacheTile(d){
+  var eng=(d&&d.engine)||{},hw=(d&&d.hardware)||{};
+  var cacheBytes=(eng.expert_cache_mib||0)*1048576;
+  var cacheFrac=(hw.gpu_mem_total&&cacheBytes)?Math.min(1,cacheBytes/hw.gpu_mem_total):0;
+  return '<div class="tile alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">'+
+    (eng.expert_slots!=null?num(eng.expert_slots):"–")+'<small>'+tt("槽","slots")+'</small></div><div class="sub">'+
+    (cacheBytes?(gbf(cacheBytes,1)+" GB · "+Math.round(cacheFrac*100)+tt("% 显存","% VRAM")):"–")+'</div>'+
+    '<div class="pbar warm'+(cacheBytes?"":" none")+'"><i style="width:'+(cacheFrac*100).toFixed(1)+'%"></i></div></div>';
+}
+function ramTile(d){
+  var hw=(d&&d.hardware)||{};
+  var rp=ramPct(d);
+  return '<div class="tile"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">'+
+    (hw.ram_used!=null?gbf(hw.ram_used,1):"–")+'<small>GB</small></div><div class="sub">'+
+    (hw.ram_total?(tt("共 ","total ")+gbf(hw.ram_total,0)+tt(" GB · 水位 "," GB · floor ")+Math.round(rp)+"%"):"–")+'</div>'+
+    '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
+}
+/* the tile grid: nine measured tiles + the two band-bar tiles, band rows out */
+/* the ONE row window the speed tiles read: merged rows, engine order, inside the
+   declared window. The tile value and the printed span come out of this single
+   computation, so a value can never be aggregated over other rows than the ones
+   that bracket it on the same card. */
+function speedWindow(d){
+  return speedRows(mergedRows(d,_wide&&_wide.requests),_widewin)
+}
+
+function monTiles(d,loaded,busy){
+  var eng=(d&&d.engine)||{},lv=(d&&d.live)||{},hw=(d&&d.hardware)||{},st=(d&&d.hardware_static)||{},
+      h=(d&&d.history)||{},t=(d&&d.totals)||{};
+  var requests=(d&&d.requests)||[],last=requests[0]||null;
+  var state=monState(d,loaded);
+  /* one definition end to end: the value IS the aggregate over the very rows the
+     span below walks, so it can never fall outside the numbers printed beside it.
+     The engine own live mean replaces it only while a request is running, and
+     only because that mean is the engine figure for that same measure. */
+  var sw=speedWindow(d),rng=speedRange(sw),agg=speedAgg(sw);
+  /* one row can rate without the engine stating the seconds it took: then there
+     is no weighing to do and the newest row's own figure stands, always inside
+     the span because that row is one of the rows the span walks. */
+  var decodeAgg=(agg.decode!=null?agg.decode:(last?last.decode_tok_s:null));
+  var prefillAgg=(agg.prefill!=null?agg.prefill:preRate(last));
+  var decodeV=(state==="generating")?lv.tok_s:decodeAgg;
+  var prefillV=(lv.state&&lv.state!=="idle"&&lv.prefill_tok_s_mean!=null)?lv.prefill_tok_s_mean:prefillAgg;
+  var meanDec=engMean(lv.tok_s_mean,1),meanPre=engMean(lv.prefill_tok_s_mean,1);
+  /* and no sub-line phrase ever stands without its figure: with no engine mean
+     the card says nothing beyond the span it really can print. */
+  var speedSub=state==="generating"?tt("当前 decode","current decode")
+      :(meanDec!=null?tt("decode · 运行均值","decode · run mean")+" "+meanDec
+      :(decodeAgg!=null?""
+      :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
+  if(state==="generating"&&meanDec!=null)speedSub+=" · "+tt("运行均值","run mean")+" "+meanDec;
+  var preSub=state==="reading"?tt("当前 prefill","current prefill")
+      :(meanPre!=null?tt("prefill · 运行均值","prefill · run mean")+" "+meanPre
+      :(prefillAgg!=null?""
+      :(last?tt("上次请求","last req"):tt("等待首次","awaiting first"))));
+  if(state==="reading"&&meanPre!=null)preSub+=" · "+tt("运行均值","run mean")+" "+meanPre;
+  function std(m,val,unit,sub,amax){
+    return '<div class="tile'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
+      '<div class="val">'+val+(unit?'<small>'+unit+'</small>':"")+'</div>'+
+      '<div class="sub">'+(sub||"")+'</div>'+spark(h[m.series],amax)+'</div>';
+  }
+  if(rng&&rng.decode)speedSub+=(speedSub?" – ":"")+tt("最低","min")+" "+fnum(rng.decode.min,1)+" – "+tt("最高","max")+" "+fnum(rng.decode.max,1);
+  if(rng&&rng.prefill)preSub+=(preSub?" – ":"")+tt("最低","min")+" "+fnum(rng.prefill.min,0)+" – "+tt("最高","max")+" "+fnum(rng.prefill.max,0);
+  var winV=t.since?tstr(t.since).slice(0,5):"–";
+  var winS=t.requests?(num(t.requests)+tt(" 请求"," reqs")):tt("窗口保留","rows kept");
+  var by={},amax,sub2;
+  TILES.forEach(function(m){
+    var val;
+    if(m.key==="decode"){val=fnum(decodeV,1);sub2=speedSub;amax=null}
+    else if(m.key==="prefill"){val=fnum(prefillV,0);sub2=preSub;amax=null}
+    else if(m.key==="gpu"){val=fnum(hw.gpu_util,0);sub2=st.gpu_name?esc(st.gpu_name):tt("利用率","util");amax=100}
+    else if(m.key==="vram"){val=gbf(hw.gpu_mem_used,1);
+      sub2=eng.expert_slots?(num(eng.expert_slots)+" experts cached"):(hw.gpu_mem_total?(tt("共 ","total ")+gbf(hw.gpu_mem_total,0)+" GB"):"");amax=hw.gpu_mem_total}
+    else if(m.key==="temp"){val=fnum(hw.gpu_temp,0);sub2=tt("阈值 90°C","thresh 90°C")+
+        (busy&&busy.temp!=null?(" · "+num(busy.temp)+"°"):(busy&&busy.span?" · "+busy.span:""));amax=90}
+    else if(m.key==="power"){val=fnum(hw.gpu_power,0);sub2=hw.gpu_power_limit?(tt("上限 ","cap ")+fnum(hw.gpu_power_limit,0)+" W"):"";
+        if(busy&&busy.power!=null)sub2+=" · "+num(busy.power)+" W";
+        amax=hw.gpu_power_limit}
+    else if(m.key==="pcie"){val=fnum(hw.gpu_pcie_rx_mb,(hw.gpu_pcie_rx_mb!=null&&hw.gpu_pcie_rx_mb<10)?1:0);
+      sub2="Gen"+(hw.gpu_pcie_gen_max||hw.gpu_pcie_gen||"?")+(hw.gpu_pcie_width?(" x"+hw.gpu_pcie_width):"")}
+    else if(m.key==="cpu"){val=fnum(hw.cpu,0);sub2=st.threads?((st.cores?st.cores+tt(" 核 · "," cores · "):"")+st.threads+tt(" 线程"," threads")):tt("负载","load");amax=100}
+    else{var rd=hw.disk_read_mb;val=rd==null?"–":fnum(rd,rd<10?1:0);
+      sub2=hw.disk_write_mb==null?(st.psutil?"":tt("需 psutil","psutil needed")):(tt("写 ","write ")+fnum(hw.disk_write_mb,1)+" MB/s")}
+    by[m.key]=std(m,val,m.unit,sub2,amax);
+  });
+  by.ctx=ctxTile(d,loaded);
+  by.cache=cacheTile(d);
+  by.win=modelTile("win",winV,winS,false);
+  by.sample=widePanel(rng);
+  by.ram=ramTile(d);
+  var _sub=gpuSub(d);
+  if(_sub&&by.gpu)by.gpu=by.gpu.replace(/<svg/, _sub+"<svg");
+  return modelRow(d,loaded)+pcieHead(hw)+bandWall(by);
+}
+/* the pre-load face: same bands, same tiles, every figure a quiet dash */
+function monTilesPh(){
   var by={};
   TILES.forEach(function(m){
     by[m.key]='<div class="tile ph'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
       '<div class="val">–<small>'+m.unit+'</small></div><div class="sub">'+tt("载入后点亮","lights up once loaded")+'</div>'+flatSpark()+'</div>';
   });
-  by.ctx='<div class="tile ph"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
+  by.ctx='<div class="tile ph span2"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">–<small>%</small></div><div class="sub">'+tt("最近请求占窗口比","recent req / window")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.cache='<div class="tile ph alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">–<small>'+tt("槽","slots")+'</small></div><div class="sub">'+tt("热专家占显存比","hot experts / VRAM")+'</div><div class="pbar none"><i style="width:0"></i></div></div>';
   by.ram='<div class="tile ph"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">–<small>GB</small></div><div class="sub">'+tt("引擎常驻水位","engine floor")+'</div><div class="pbar ram none"><i style="width:0"></i><u class="tick" style="left:92%"></u></div></div>';
-  document.getElementById("mon").innerHTML=bandRows(by).join("");
+  by.win=modelTile("win",'–',tt("载入后点亮","lights up once loaded"),true);
+  by.sample=widePanel(null);
+  return modelRowPh()+bandWall(by);
+}
+function phTiles(){document.getElementById("mon").innerHTML=monTilesPh()}
+/* the totals line under #mon: one sentence over the engine's own totals window
+   (Run window) — the reused share stays the engine's own fields subtracted. */
+function monTotals(d){
+  var t=(d&&d.totals)||{};
+  if(!t.requests)return tt("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start");
+  var readTok=(t.prompt_tokens||0)-(t.reused||0);
+  var pS=t.prompt_ms>0&&readTok>0?(" @ "+fnum(readTok/(t.prompt_ms/1000),0)+" tok/s"):"";
+  var oS=t.decode_ms>0&&t.output_tokens>0?(" @ "+fnum(t.output_tokens/(t.decode_ms/1000),1)+" tok/s"):"";
+  var since=t.since?new Date(t.since*1000):null;
+  var _hm=since?("0"+since.getHours()).slice(-2)+":"+("0"+since.getMinutes()).slice(-2):"";
+  var stime=!since||since.getFullYear()<=2020?tt("启动","booted"):LANG==="zh"?
+    ((since.getMonth()+1)+"\u6708"+since.getDate()+"\u65e5 "+_hm):
+    (since.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+_hm);
+  var sh=tt("自 ","since ")+stime+tt(" 起：<b>"," · <b>")+num(t.requests)+tt("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>")+num(readTok)+"</b> tok"+pS+
+    tt("（复用 <b>"," (cached <b>")+num(t.reused)+tt("</b>） · 生成 <b>","</b>) · generated <b>")+num(t.output_tokens)+"</b> tok"+oS;
+  return sh;
+}
+/* the request table: the newest rows of the engine's Run window, verbatim.
+   limit = the rows this face shows: TROWS collapsed, every kept row open. */
+function monRows(d,limit){
+  var requests=(d&&d.requests)||[];
+  var rows=[];
+  if(!requests.length){
+    rows.push('<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>');
+  }
+  for(var ri=0;requests.length&&ri<limit;ri++){
+    var r=requests[ri];
+    if(!r){rows.push(phRow());continue}
+    var f=FIN[r.finish]||["",r.finish||"–"];
+    var hit=r.hit_rate==null?"–":((r.hit_rate*100).toFixed(1)+"%"+
+      (r.pcie_share?(' <span style="color:var(--dim)">+'+(r.pcie_share*100).toFixed(1)+"% PCIe</span>"):""));
+    var pr=preRate(r);
+    rows.push('<tr><td>'+tstr(r.time)+'</td><td><span class="fin '+f[0]+'">'+f[1]+'</span></td>'+
+      '<td>'+num(r.prompt_tokens)+'</td><td>'+num(r.reused)+'</td><td>'+num(r.output_tokens)+'</td>'+
+      '<td>'+fnum(pr,0)+'</td><td>'+fnum(r.decode_tok_s,1)+'</td><td>'+hit+'</td><td>'+fnum(r.duration_s,1)+"s</td></tr>");
+  }
+  return rows.join("");
+}
+/* the note under the table: the engine states how many rows it keeps, the note
+   states how many THIS face shows and which face it is - a toggle that changes
+   the note as well as the rows. */
+function monRowsHint(d,limit,open){
+  var requests=(d&&d.requests)||[],kept=(d&&d.requests_kept)||0;
+  var shown=Math.min(limit,requests.length);
+  if(!requests.length)return tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start");
+  if(open&&kept)return tt("留存 ","kept ")+kept+tt(" 条 · 表内显示全部取回的 "," rows · the table shows every row in hand: ")+shown+tt(" 条","");
+  if(kept>shown)return tt("留存 ","kept ")+kept+tt(" 条 · 表内显示最近 "," rows · the table shows the newest ")+shown+tt(" 条","");
+  return "";
+}
+/* the table limit itself: collapsed is the newest TROWS; open shows every row
+   the engine keeps, and once the widened pull is home that is all of them.
+   Nothing is invented: the cap is the engine's own requests_kept. */
+function monLimit(d,open,rows){
+  var kept=(d&&d.requests_kept)||0,have=(rows||[]).length;
+  return open?Math.max(TROWS,kept,have):TROWS
 }
 var FIN={stop:["ok",tt("已完成","done")],length:["len",tt("触上限","limit")],cancel:["stop",tt("已停止","stopped")],disconnect:["stop",tt("已断开","gone")],error:["err",tt("错误","error")],timeout:["stop",tt("超时","timeout")]};
-var TROWS=10;
+var TROWS=12; /* one dozen by default; the engine says how many it keeps (W2) */
+var _widefail=0,_wide=null,_widewin=null,_widekey=null;
+var SHOWALL=false;
+var HWWIN=[],HWKEY=null,HWLAST=null,HWNOW=0;
+var HW_GAP_S=2;
+function hwSample(win,last,now,hw,working){
+  var w=(last==null)?1:Math.min(Math.max(now-last,0),HW_GAP_S);
+  if(!working||!w)return win;
+  return win.concat([{w:w,p:(hw&&hw.gpu_power!=null&&!isNaN(hw.gpu_power))?hw.gpu_power:null,
+                      t:(hw&&hw.gpu_temp!=null&&!isNaN(hw.gpu_temp))?[hw.gpu_temp]:[]}])
+}
+function hwAverages(samples){
+  var secs=0,pw=0,ps=0,tw=[],ts=[];
+  (samples||[]).forEach(function(s){
+    secs+=s.w;
+    if(s.p!=null){pw+=s.w;ps+=s.w*s.p}
+    (s.t||[]).forEach(function(x,c){
+      if(x==null)return;
+      if(tw[c]==null){tw[c]=0;ts[c]=0}
+      tw[c]+=s.w;ts[c]+=s.w*x;
+    });
+  });
+  return {seconds:secs,power:pw?ps/pw:null,
+          temps:tw.map(function(w,c){return w?ts[c]/w:null})}
+}
+function busyPanel(av,cap){
+  function fmt(x,d){return (x==null||isNaN(x))?null:fnum(x,d)}
+  var p=fmt(av&&av.power,0),t=av&&av.temps?fmt(av.temps[0],0):null;
+  var span=(av&&av.seconds)?tt("忙区间均值 · 观察 ","busy mean · watched ")+num(Math.round(av.seconds))+tt(" 秒","s"):tt("忙区间均值","busy mean");
+  return {power:p, temp:t, span:span, capPct:(p!=null&&cap)?Math.round(100*p/cap):null}
+}
 function phRow(){return '<tr class="phr"><td>–</td><td><span class="fin">–</span></td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td><td>–</td></tr>'}
+function mergedRows(d,wide){
+  var out=[],seen={};
+  function put(rows){(rows||[]).forEach(function(r){
+    if(!r)return;
+    var k=(r.id!=null)?("i"+r.id+"|"+(r.gen!=null?r.gen:""))
+                     :("t"+r.time+"|"+(r.prompt_tokens==null?"":r.prompt_tokens));
+    if(seen[k])return;seen[k]=1;out.push(r);
+  })}
+  put(d&&d.requests);put(wide);
+  out.sort(function(a,b){return (b.time||0)-(a.time||0)});
+  return out
+}
+function speedRows(rows,win){
+  var src=(rows||[]).filter(function(r){return r&&(r.id!=null||r.time!=null)});
+  if(!src.length)return src;
+  var m={},i,r;
+  if(win&&win.map)for(i in win.map){m[win.map[i][0]]=win.map[i][1]}
+  for(i=0;i<src.length;i++){r=src[i];m[(r.id!=null)?r.id:r.time]=[r.time||0,r]}
+  var ks=Object.keys(m).sort(function(a,b){return m[a][0]-m[b][0]});
+  var out=[];
+  for(i=ks.length>500?ks.length-500:0;i<ks.length;i++){out.push(m[ks[i]][1])}
+  return out
+}
+/* the engine own per-request prefill figure: the prompt tokens it READ over
+   the time it spent reading them.  The engine states that very quotient twice:
+   its running prompt-progress line carries the fresh tokens/s (the cached
+   prefix is never read again), and its per-request summary prints the tokens
+   it read over its own prompt time.  prompt_read is that count when the engine
+   reports it; an older engine leaves it out and the fresh count is exactly
+   what it would have read.  The tile span and the request table share this one
+   formula, so the two can never disagree (ADR-0002). */
+function preRate(r){
+  if(!r||!(r.prompt_ms>0))return null;
+  var n=(r.prompt_read!=null)?r.prompt_read:((r.prompt_tokens||0)-(r.reused||0));
+  return n>0?n/(r.prompt_ms/1000):null
+}
+/* An engine mean, as the engine states it: no field means no figure and no
+   claim of a mean. */
+function engMean(v,d2){return (v!=null&&!isNaN(v)&&v>0)?fnum(v,d2):null}
+
+function speedRange(rows){
+  var out={};
+  function one(get){
+    var v=[];
+    (rows||[]).forEach(function(r){var x=get(r);if(x!=null&&!isNaN(x)&&x>0)v.push(x)});
+    return v.length?{min:Math.min.apply(null,v),max:Math.max.apply(null,v),n:v.length}:null
+  }
+  out.decode=one(function(r){return r.decode_tok_s});
+  out.prefill=one(preRate);
+  return out
+}
+/* the aggregate of those same rows: each row rate weighed by the milliseconds
+   the engine says it spent producing it. prompt_read over prompt_ms and
+   decode_tok_s over decode_ms are the engine own quotients, so a value built
+   from them is a mean of the rows above it - and a mean of rows is always
+   between their min and max. */
+function speedAgg(rows){
+  function one(get,ms){
+    var s=0,w=0;
+    (rows||[]).forEach(function(r){
+      var x=get(r),k=r?ms(r):null;
+      if(x==null||isNaN(x)||x<=0||k==null||isNaN(k)||k<=0)return;
+      s+=x*k;w+=k;
+    });
+    return w>0?s/w:null
+  }
+  return {prefill:one(preRate,function(r){return r.prompt_ms}),
+          decode:one(function(r){return r.decode_tok_s},function(r){return r.decode_ms})}
+}
+function wideIn(rr){
+  var n=(rr&&rr.decode&&rr.decode.n)?num(rr.decode.n):"–";
+  return "<div class=\"lab\">"+tt("样本","samples")+"</div><div class=\"val\">"+n+"</div><div class=\"sub\">"+tt("保留窗口 · 引擎自报上限","retained window")+"</div>"
+}
+function widePanel(rr){
+  return '<div class="tile span2" id="mon-speed">'+wideIn(rr)+'</div>'
+}
+
+function fetchWide(){
+  /* the one widened pull (spec: the single declared exception to the fetch
+     discipline): on demand only, ONE pull per totals window, fail-and-stop
+     exactly like the queue probe, resumed by an event. Catch-all verbatim
+     forward, model selector in the query — no new gateway route. */
+  if(!selName||_widefail)return;
+  fetch("metrics?requests=all&model="+encodeURIComponent(selName),{headers:hdrs(false)})
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status)})
+    .then(function(w){
+      _wide=w;_widekey=selName;
+      var t=(mon.data&&mon.data.totals)||{};
+      _widewin={since:t.since||null,map:speedRows(mergedRows(mon.data,w)).map(function(r){return [(r.id!=null)?r.id:r.time,r]})};
+      renderMonitor();
+    })
+    .catch(function(){_widefail=1;_wide=null;renderMonitor()});
+}
+/* multi-card truth (T7): a two-GPU box cannot be described by one number.
+   The engine reports per-card readings when it has them; we list them under
+   the GPU tile, one line per card, and say nothing at all when it does not. */
+function gpuSub(d){
+  var hw=(d&&d.hardware)||{},g=hw.gpus||[];
+  if(g.length<2)return "";
+  var out='<div class="gpusub">';
+  g.forEach(function(c){
+    if(!c)return;
+    var link=(c.pcie_gen!=null)?('Gen'+c.pcie_gen+' x'+(c.pcie_width!=null?c.pcie_width:"?")):"–";
+    var mem=(c.mem_used!=null&&c.mem_total!=null)?(gbf(c.mem_used,1)+'/'+gbf(c.mem_total,1)+tt(" 显存"," vram")): "–";
+    out+='<div class="gpucard"><span class="gi">#'+(c.index!=null?c.index:"?")+'</span><span class="gv">'+mem+'</span><span class="gt">'+(c.temp!=null?num(c.temp)+"°":"–")+'</span><span class="gl">'+link+'</span></div>';
+  });
+  return out+'</div>'
+}
+/* The weakest PCIe link is arithmetic over the engine's own reported and max
+   values: a card running below its slot capability is where expert swaps get
+   slow. Never a claim about hardware we were not told. */
+function pcieWeak(hw){
+  hw=hw||{};
+  function down(c){if(!c)return false;
+    if(c.pcie_gen!=null&&c.pcie_gen_max!=null&&c.pcie_gen<c.pcie_gen_max)return true;
+    return !!(c.pcie_width!=null&&c.pcie_width_max!=null&&c.pcie_width<c.pcie_width_max)}
+  if(down(hw.gpu_pcie_bottleneck))return hw.gpu_pcie_bottleneck;
+  var worst=null;
+  (hw.gpus||[]).forEach(function(c){
+    if(!down(c))return;
+    if(!worst||(c.pcie_gen!=null&&c.pcie_gen<worst.pcie_gen))worst=c;
+  });
+  if(worst)return worst;
+  if(down(hw))return hw;
+  return null
+}
+function pcieHead(hw){
+  var b=pcieWeak(hw);
+  if(!b)return "";
+  var gen=(b.pcie_gen!=null?('Gen'+b.pcie_gen):"?")+'/Gen'+(b.pcie_gen_max!=null?b.pcie_gen_max:"?");
+  var wid='x'+(b.pcie_width!=null?b.pcie_width:"?")+'x'+(b.pcie_width_max!=null?b.pcie_width_max:"?");
+  var who=(b.index!=null)?(tt("卡 ","card ")+b.index+": "):"";
+  return '<p class="mpcie warn">'+who+tt("PCIe 最弱链路 ","weakest PCIe link ")+gen+" · "+wid+tt("（低于该卡槽位能力）"," (below this card slot capability)")+'</p>'
+}
+
+function showAllBtn(d,open,def){
+  var kept=(d&&d.requests_kept)||0, cap=(def==null?TROWS:def);
+  var on=!!open&&kept>cap;
+  return {label:(on?tt("只看最近","show fewer"):tt("显示全部","show all"))+
+                 (kept>cap?" ("+num(kept)+")":""),
+          visible:kept>cap, open:on, kept:kept}
+}
 function renderMonitor(){
   var bar=document.getElementById("mon-bar");
   var chip=document.getElementById("mon-chip");
@@ -1338,19 +1809,18 @@ function renderMonitor(){
     if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
     document.getElementById("mon-keycta").style.display=keyEl.value.trim()?"none":"";
     paintHealth(null,null,0);phTiles();paintQueue();paintCache();paintFacts();setTxt(strip,"");
+    var sw0=document.getElementById("mon-speed");
+    if(sw0){var s0=wideIn(null);if(sw0._h!==s0){sw0._h=s0;sw0.innerHTML=s0}}
     var pr0='<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>';if(tb._h!==pr0){tb._h=pr0;tb.innerHTML=pr0}
     setTxt(hint,tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start"));
     return;
   }
   document.getElementById("mon-keycta").style.display="none";
-  var eng=d.engine||{},lv=d.live||{},hw=d.hardware||{},st=d.hardware_static||{},
-      h=d.history||{},t=d.totals||{};
+  var lv=d.live||{},hw=d.hardware||{};
   var requests=d.requests||[],last=requests[0]||null;
   var loaded=modelsList.some(function(b){return b.model===selName&&b.loaded});
-  var state=lv.state||"unloaded";
-  var STATE={idle:tt("待机","standby"),reading:tt("读提示词","prompt decode"),generating:tt("生成中","generating"),queued:tt("排队中","queued"),unloaded:tt("已卸载","offloaded"),error:tt("异常","stale")};
-  if(!loaded)state="unloaded";
-  ctext=STATE[state]||state;
+  var state=monState(d,loaded);
+  ctext=stateLabel(state);
   prog.style.width="0";
   if(state==="generating"){
     ccls="gen";
@@ -1373,90 +1843,34 @@ function renderMonitor(){
   if(chip._c!==ccls){chip._c=ccls;chip.className=ccls}
   if(chip._v!==ctext){chip._v=ctext;chip.textContent=ctext}
   if(det._v!==dtxt){det._v=dtxt;det.textContent=dtxt}
-  var decodeAvg=(t.decode_ms&&t.output_tokens)?t.output_tokens/(t.decode_ms/1000):null;
-  var readTok=(t.prompt_tokens||0)-(t.reused||0);
-  var avgPrefill=(t.prompt_ms>0&&readTok>0)?readTok/(t.prompt_ms/1000):null;
-  var decodeV=(state==="generating")?lv.tok_s:(decodeAvg!=null?decodeAvg:(last?last.decode_tok_s:null));
-  var prefillV=(lv.state&&lv.state!=="idle"&&lv.prefill_tok_s_mean!=null)?lv.prefill_tok_s_mean
-              :(avgPrefill!=null?avgPrefill
-              :(last&&last.prompt_ms>0?Math.max(0,(last.prompt_tokens||0)-(last.reused||0))/(last.prompt_ms/1000):null));
-  var speedSub=state==="generating"?tt("当前 decode","current decode"):(decodeAvg!=null?tt("decode · 运行均值","decode · run mean"):(last?tt("上次请求","last req"):tt("等待首次","awaiting first")));
-  var preSub=state==="reading"?tt("当前 prefill","current prefill"):(avgPrefill!=null?tt("prefill · 运行均值","prefill · run mean"):(last?tt("上次请求","last req"):tt("等待首次","awaiting first")));
-  function std(m,val,unit,sub,amax){
-    return '<div class="tile'+(m.alt?" alt":"")+'"><div class="lab">'+m.label+'</div>'+
-      '<div class="val">'+val+(unit?'<small>'+unit+'</small>':"")+'</div>'+
-      '<div class="sub">'+(sub||"")+'</div>'+spark(h[m.series],amax)+'</div>';
-  }
-  var by={},amax,sub2;
-  TILES.forEach(function(m){
-    var val;
-    if(m.key==="decode"){val=fnum(decodeV,1);sub2=speedSub;amax=null}
-    else if(m.key==="prefill"){val=fnum(prefillV,0);sub2=preSub;amax=null}
-    else if(m.key==="gpu"){val=fnum(hw.gpu_util,0);sub2=st.gpu_name?esc(st.gpu_name):tt("利用率","util");amax=100}
-    else if(m.key==="vram"){val=gbf(hw.gpu_mem_used,1);
-      sub2=eng.expert_slots?(num(eng.expert_slots)+" experts cached"):(hw.gpu_mem_total?(tt("共 ","total ")+gbf(hw.gpu_mem_total,0)+" GB"):"");amax=hw.gpu_mem_total}
-    else if(m.key==="temp"){val=fnum(hw.gpu_temp,0);sub2=tt("阈值 90°C","thresh 90°C");amax=90}
-    else if(m.key==="power"){val=fnum(hw.gpu_power,0);sub2=hw.gpu_power_limit?(tt("上限 ","cap ")+fnum(hw.gpu_power_limit,0)+" W"):"";amax=hw.gpu_power_limit}
-    else if(m.key==="pcie"){val=fnum(hw.gpu_pcie_rx_mb,(hw.gpu_pcie_rx_mb!=null&&hw.gpu_pcie_rx_mb<10)?1:0);
-      sub2="Gen"+(hw.gpu_pcie_gen_max||hw.gpu_pcie_gen||"?")+(hw.gpu_pcie_width?(" x"+hw.gpu_pcie_width):"")}
-    else if(m.key==="cpu"){val=fnum(hw.cpu,0);sub2=st.threads?((st.cores?st.cores+tt(" 核 · "," cores · "):"")+st.threads+tt(" 线程"," threads")):tt("负载","load");amax=100}
-    else{var rd=hw.disk_read_mb;val=rd==null?"–":fnum(rd,rd<10?1:0);
-      sub2=hw.disk_write_mb==null?(st.psutil?"":tt("需 psutil","psutil needed")):(tt("写 ","write ")+fnum(hw.disk_write_mb,1)+" MB/s")}
-    by[m.key]=std(m,val,m.unit,sub2,amax);
-  });
-  var ctx=eng.max_context||0,usedNow=0;
-  if(state==="reading"||state==="generating")usedNow=(lv.prompt_tokens||0)+(lv.generated||0);
-  else if(last)usedNow=(last.prompt_tokens||0)+(last.output_tokens||0);
-  var frac=ctx?Math.min(1,usedNow/ctx):0;
-  by.ctx='<div class="tile"><div class="lab">'+tt("上下文填充","ctx fill")+'</div><div class="val">'+Math.round(frac*100)+
-    '<small>%</small></div><div class="sub">'+(ctx?(kfmt(usedNow)+" / "+Math.round(ctx/1024)+"K tok"):"–")+'</div>'+
-    '<div class="pbar'+(ctx?"":" none")+'"><i style="width:'+(frac*100).toFixed(1)+'%"></i></div></div>';
-  var cacheBytes=(eng.expert_cache_mib||0)*1048576;
-  var cacheFrac=(hw.gpu_mem_total&&cacheBytes)?Math.min(1,cacheBytes/hw.gpu_mem_total):0;
-  by.cache='<div class="tile alt"><div class="lab">'+tt("显存专家缓存","expert cache")+'</div><div class="val">'+
-    (eng.expert_slots!=null?num(eng.expert_slots):"–")+'<small>'+tt("槽","slots")+'</small></div><div class="sub">'+
-    (cacheBytes?(gbf(cacheBytes,1)+" GB · "+Math.round(cacheFrac*100)+tt("% 显存","% VRAM")):"–")+'</div>'+
-    '<div class="pbar warm'+(cacheBytes?"":" none")+'"><i style="width:'+(cacheFrac*100).toFixed(1)+'%"></i></div></div>';
-  var rp=(hw.ram_total&&hw.ram_used!=null)?Math.min(100,100*hw.ram_used/hw.ram_total):0;
-  by.ram='<div class="tile"><div class="lab">'+tt("系统内存","system RAM")+'</div><div class="val">'+
-    (hw.ram_used!=null?gbf(hw.ram_used,1):"–")+'<small>GB</small></div><div class="sub">'+
-    (hw.ram_total?(tt("共 ","total ")+gbf(hw.ram_total,0)+tt(" GB · 水位 "," GB · floor ")+Math.round(rp)+"%"):"–")+'</div>'+
-    '<div class="pbar ram'+(rp>92?" hot":"")+(hw.ram_total?"":" none")+'"><i style="width:'+rp.toFixed(1)+'%"></i><u class="tick" style="left:92%"></u></div></div>';
-  var tiles=bandRows(by);
-  var mt=document.getElementById("mon"),mh=tiles.join("");
+  var bt=busyPanel(hwAverages(HWWIN),hw.gpu_power_limit||0);
+  var key=String(((d.totals&&d.totals.since)||0))+"|"+String((d.engine&&d.engine.model)||"");
+  if(key!==HWKEY){HWWIN=[];HWLAST=null;HWKEY=key}
+  HWNOW=Date.now()/1000;
+  HWWIN=hwSample(HWWIN,HWLAST,HWNOW,hw,!!lv.state&&lv.state!=="idle"&&lv.state!=="unloaded");
+  HWLAST=HWNOW;
+  var mh=monTiles(d,loaded,busyPanel(hwAverages(HWWIN),hw.gpu_power_limit||0));
+  var mt=document.getElementById("mon");
   if(mt._h!==mh){mt._h=mh;mt.innerHTML=mh}
   
-  if(t.requests){
-    var pS=t.prompt_ms>0&&readTok>0?(" @ "+fnum(readTok/(t.prompt_ms/1000),0)+" tok/s"):"";
-    var oS=t.decode_ms>0&&t.output_tokens>0?(" @ "+fnum(t.output_tokens/(t.decode_ms/1000),1)+" tok/s"):"";
-    var since=t.since?new Date(t.since*1000):null;
-    var _hm=since?("0"+since.getHours()).slice(-2)+":"+("0"+since.getMinutes()).slice(-2):"";
-    var stime=!since||since.getFullYear()<=2020?tt("启动","booted"):LANG==="zh"?
-      ((since.getMonth()+1)+"\u6708"+since.getDate()+"\u65e5 "+_hm):
-      (since.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" "+_hm);
-    var sh=tt("自 ","since ")+stime+tt(" 起：<b>"," · <b>")+num(t.requests)+tt("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>")+num(readTok)+"</b> tok"+pS+
-      tt("（复用 <b>"," (cached <b>")+num(t.reused)+tt("</b>） · 生成 <b>","</b>) · generated <b>")+num(t.output_tokens)+"</b> tok"+oS;
-    if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}
-  }else setTxt(strip,tt("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"));
-  var rows=[];
-  if(!requests.length){
-    rows.push('<tr class="t-empty"><td colspan="9">'+tt("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time")+'</td></tr>');
+  var sh=monTotals(d);
+  if(d.totals&&d.totals.requests){if(strip._h!==sh){strip._h=sh;strip.innerHTML=sh}}
+  else setTxt(strip,sh);
+  var wr=mergedRows(d,_wide&&_wide.requests),sw=speedWindow(d),rr=speedRange(sw);
+  var tl=monLimit(d,SHOWALL,wr);
+  var rh=monRows({requests:wr,requests_kept:(d&&d.requests_kept)||0,hardware:d&&d.hardware},tl);
+  if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
+  setTxt(hint,monRowsHint({requests:wr,requests_kept:(d&&d.requests_kept)||0},tl,SHOWALL));
+  var wb=document.getElementById("mon-showall");
+  if(wb){
+    var bb=showAllBtn(d,SHOWALL);
+    var disp=bb.visible?"":"none";
+    if(wb._d!==disp){wb._d=disp;wb.style.display=disp}
+    if(wb._v!==bb.label){wb._v=bb.label;wb.textContent=bb.label}
   }
-  for(var ri=0;requests.length&&ri<TROWS;ri++){
-    var r=requests[ri];
-    if(!r){rows.push(phRow());continue}
-    var f=FIN[r.finish]||["",r.finish||"–"];
-    var hit=r.hit_rate==null?"–":((r.hit_rate*100).toFixed(1)+"%"+
-      (r.pcie_share?(' <span style="color:var(--dim)">+'+(r.pcie_share*100).toFixed(1)+"% PCIe</span>"):""));
-    var fresh=Math.max(0,(r.prompt_tokens||0)-(r.reused||0));
-    var pr=(fresh>0&&r.prompt_ms>0)?fresh/(r.prompt_ms/1000):null;
-    rows.push('<tr><td>'+tstr(r.time)+'</td><td><span class="fin '+f[0]+'">'+f[1]+'</span></td>'+
-      '<td>'+num(r.prompt_tokens)+'</td><td>'+num(r.reused)+'</td><td>'+num(r.output_tokens)+'</td>'+
-      '<td>'+fnum(pr,0)+'</td><td>'+fnum(r.decode_tok_s,1)+'</td><td>'+hit+'</td><td>'+fnum(r.duration_s,1)+"s</td></tr>");
-  }
-  var rh=rows.join("");if(tb._h!==rh){tb._h=rh;tb.innerHTML=rh}
-  setTxt(hint,(d.requests_kept>TROWS)?(tt("留存 ","kept ")+d.requests_kept+tt(" 条 · 表内显示最近 "," rows · table shows the latest ")+TROWS+tt(" 条"," rows")):(requests.length?"":tt("尚无请求记录——统计从引擎启动起累计","no requests yet — counters run since engine start")));
-  paintHealth(d,hw,rp);
+  var swb=document.getElementById("mon-speed");
+  if(swb){var sh2=wideIn(rr);if(swb._h!==sh2){swb._h=sh2;swb.innerHTML=sh2}}
+  paintHealth(d,hw,ramPct(d));
   paintQueue();
   paintCache();
   paintFacts();
@@ -1552,11 +1966,17 @@ function paintQueue(){
     if(ag._t!==at){ag._t=at;ag.textContent=at}}
 }
 
-/* ---------------- conversation cache card (issue #19, T4) ----------------
-   ADR-0001 zero-synthesis: the card rides the SAME 2.5s pollMetrics payload —
-   d.conversation_cache rendered verbatim, zero new requests, zero invented
-   numbers; a missing field is a quiet dash, never a fabricated zero. The
-   engine offers no cache-clear operation, so nothing is invented here.
+/* ---------------- conversation cache card (issue #19, T4; restated #34, T8)
+   Zero synthesis: the card rides the SAME 2.5s pollMetrics payload —
+   d.conversation_cache, zero new requests; a field the engine did not report
+   is a quiet dash with its reason, never a fabricated zero. The wording
+   follows Strata's own card now: the summary line states how many of the
+   requests it kept reused part of their prompt, and the reused-tokens cell
+   carries the share of the prompt total. That share is the ONLY arithmetic
+   here — over two fields the engine reported, the same division Strata's page
+   does — so it is labelled 派生 / derived (ADR-0002, GLOSSARY "Derivation").
+   Parking words stay parking words: 停放 / 接回 / 腾退 / 拒收, and 前缀复用 is
+   never called a cache (GLOSSARY: three distinct things).
    cachePanel is pure: payload in, HTML out. */
 function cachePanel(cc,have){
   function stat(cls,val,k,sub,title,bar){
@@ -1572,6 +1992,14 @@ function cachePanel(cc,have){
   var h="";
   if(cc.enabled===false)h+='<p class="mnote"><span class="sdot na"></span>'+
     tt("未启用——引擎启动时未给停放预算","disabled — no parking budget was set at engine boot")+'</p>';
+  /* the summary line, in the engine's sentence: of the requests it still
+     remembers, how many read part of their prompt from what it already had.
+     Two reported counts, rendered as given — a count the engine never sent
+     leaves the whole line a dash. */
+  h+='<p class="mnote">'+
+     ((cc.requests_reused==null||cc.requests==null)?"–"
+      :num(cc.requests_reused)+tt(" / "," of ")+num(cc.requests)+
+       tt(" 次请求复用了部分 prompt"," requests reused part of their prompt"))+'</p>';
   h+='<div class="qstats">';
   h+=stat(null,(cc.parked==null||cc.slots==null)?"–":num(cc.parked)+"/"+num(cc.slots),
           tt("停放","parked"));
@@ -1590,8 +2018,16 @@ function cachePanel(cc,have){
           (cc.refused_total&&rf)?tt("RAM 底线","RAM floor")+" "+num(rf.ram_floor)+
             tt(" · 预算 "," · budget ")+num(rf.budget):null,
           cc.refused_total==null?tt("该引擎未报告这一字段","this engine does not report this field"):null);
-  h+=stat(null,(cc.requests_reused==null||cc.requests==null)?"–":num(cc.requests_reused)+"/"+num(cc.requests),
-          tt("复用","reuse"),kfmt(cc.reused_tokens)+tt(" tok"," tok"));
+  /* prompt tokens re-read since start: the engine's own running total. The
+     share of the whole prompt total is derived (reused_tokens / prompt_tokens,
+     exactly as Strata's page divides them) and says so; an engine that never
+     reported the prompt total gets a dash plus its reason, never a guess. */
+  var share=(typeof cc.reused_tokens==="number"&&typeof cc.prompt_tokens==="number"&&cc.prompt_tokens>0)
+      ?(100*cc.reused_tokens/cc.prompt_tokens).toFixed(1)+"%":null;
+  h+=stat(null,(cc.reused_tokens==null)?"–":kfmt(cc.reused_tokens)+tt(" tok"," tok"),
+          tt("自启动以来前缀复用","prefix reuse since start"),
+          share?share+tt(" 占 prompt 总量（派生）"," of all prompt tokens (derived)"):"–",
+          share?null:tt("该引擎未上报 prompt 总量","the engine reports no prompt-token total"));
   h+='</div>';
   /* last park/restore marker — correlates with the request table; the age is
      a FORMAT of last_at, and last_prompt/last_reused never render (per-request
@@ -1827,6 +2263,8 @@ function selectModel(name,quiet){
   selName=name;
   mon.data=null;MONTS=0;
   _v1st=null;_v1fail=0;capMaxQ=null;   // the queue face re-probes for the new model
+  _wide=null;_widefail=0;_widewin=null;_widekey=null;SHOWALL=false;  // the run window is per-model truth
+  HWWIN=[];HWLAST=null;HWKEY=null;                        // busy means restart with the watched backend
   if(_mcp1)fetchMcp();                 // the MCP list is per-model truth — refetch on switch
   if(_heat1){_heatshow=0;_heatdata=null;_heatstale=0;paintHeat();fetchHeat()}  // the heat face too (hidden until the new model proves configured)
   pollMetrics();

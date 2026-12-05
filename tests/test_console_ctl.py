@@ -4,6 +4,8 @@ K-series asserts the console ships ONE top bar (id="ctlbar") that carries
 logo/title, language, theme, video group, external-VRAM bar, version,
 GitHub link and the settings popover (API key + desktop-pet controls).
 Pure static analysis — no server needed. Expect: ALL PASS."""
+import io
+import json
 import os
 import subprocess
 import re
@@ -439,16 +441,28 @@ ok("CFGFLASH" in js and 'closest(".crow")' in js and 'scrollIntoView({behavior:"
 ok(js.count("paintHomePort();wireSetHomePort()") == 2,
    "K37g the ⚙ gear itself wires the port/home controls — the panel was dead when opened that way")
 
-# ---- K38 (master's S5 note): the monitor reads as two tidy two-group rows,
-# not a soup of ragged bands; groups are divided, narrow screens stack. ----
-ok('class="mrow"' in js and 'class="mdiv"' in js and 'class="mgrp"' in js,
-   "K38a the twelve tiles assemble as rows of two labelled groups with a divider between")
-ok('i+=2' in js and 'repeat(var(--c)' in css and '.mdiv{' in css,
-   "K38b group widths follow their tile count; the divider is a real 1px line, not margin folklore")
-ok('BANDS=[\n  {label:tt("推理速度","inference")' in js and '"主机","host"),keys:["cpu","ram","disk"]}' in js,
-   "K38c inference rides beside host, GPU & VRAM beside the expert cache — the pairings master asked for")
-ok(".mrow{flex-wrap:wrap" in css or ".mrow{flex-direction:column" in css,
-   "K38d on narrow screens the two groups stack instead of squinting into slivers")
+# ---- K38 (#29, monitor parity): the four band groups are retired as grouping; the
+# wall reads in the engine's own order, one auto-fit grid per band, with no divider
+# and no proportional row split. Band names stay in the markup as per-band headers
+# drawn visually hidden, so an accessible reader still hears the group. The model
+# card keeps its own two labelled groups - mrow survives there, by design.
+ok('section class=\"mgrp\"' in js and 'div class="mband"' in js,
+   "K38a the wall assembles as band sections carrying their headers, not group rows")
+ok('function bandWall(by)' in js
+   and 'grid-template-columns:repeat(4,minmax(0,1fr))' in css,
+   "K38b every band shares the same 4-up grid - no proportional widths, no 1px divider")
+ok(not re.search(r"class=[\"']mdiv", js) and not re.search(r"class=[\"']mdiv", css)
+   and ".mdiv{" not in css and ".mrow{" not in css,
+   "K38c the divider and the group-row wrapper are gone from code and sheet alike")
+_k38d = re.search(r"BANDS=\[(.*?)\]\s*;", js, re.S)
+ok(_k38d is not None and "inference" in _k38d.group(1), "K38d the BANDS table is readable to the pin")
+_k38e = [x for x in ("inference", "GPU & VRAM", "host") if x in (_k38d.group(1) if _k38d else "")]
+ok(_k38e == ["inference", "GPU & VRAM", "host"],
+   "K38e the wall keeps the engine order and three rows that each fill a 4-up line")
+
+ok('.mband{position:absolute;width:1px' in css,
+   "K38f band names stay in the markup, visually hidden - the group is spoken, not drawn")
+
 
 # ---- K39 (master's S5 note): settings drawers — one shape language, honest
 # compact prose, and the one-line GitHub drawer retires to a top-bar icon. ----
@@ -682,40 +696,20 @@ ok(".acts{flex-wrap:wrap" in _blk,
 # upstream setup.py keeps finished 32 MB pieces in <name>.part.chunks and
 # prints "<have> / <total> GB (<pct>%)" counted from the WHOLE file. The
 # console's parseProg must take those resumed lines as-is: no reset to 0.
-def _fn_src(text, name):
-    i = text.find("function " + name)
-    if i < 0:
-        return ""
-    depth, j = 0, i
-    while j < len(text):
-        if text[j] == "{":
-            depth += 1
-        elif text[j] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[i:j + 1]
-        j += 1
-    return ""
+import panel_harness as _ph          # the one panel seam: tests/panel_harness.py
+_fn_src = _ph.fn_src              # body greps still read the real source
 
+# T32a (issue #17 review, re-pinned on the shared harness): a resumed download
+# must not reset the progress bar - upstream keeps finished 32 MB pieces and
+# prints the count from the whole file, so those lines stand where they are.
 _pp = _fn_src(js, "parseProg")
 ok(bool(_pp), "T32a1 parseProg is extractable for a real run")
 if _pp:
-    import subprocess as _spp
-    import tempfile as _tfpp
-    _script = _pp + r"""
-var a = parseProg(["  m.gguf: 21.00 / 32.60 GB (64%)"]);
-var b = parseProg(["  m.gguf: 21.00 / 32.60 GB (64%)",
-                   "  m.gguf: 24.00 / 32.60 GB (74%)"]);
-var ok = a && b && +b.cur > +a.cur && b.tot === a.tot && b.pct === 74;
-console.log(ok ? "RESUME-MONOTONIC" : "BAD " + JSON.stringify([a, b]));
-"""
-    _tf = os.path.join(tempfile.gettempdir(), "t32pp.js")
-    with open(_tf, "w", encoding="utf-8") as _f:
-        _f.write(_script)
-    _r = _spp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-    os.remove(_tf)
-    ok("RESUME-MONOTONIC" in _r.stdout,
-       "T32a parseProg reads resumed-download lines as standing where they are, not 0%")
+    _a, _e1 = _ph.expr(js, "parseProg([\"  m.gguf: 21.00 / 32.60 GB (64%)\"])")
+    _b, _e2 = _ph.expr(js, "parseProg([\"  m.gguf: 21.00 / 32.60 GB (64%)\"," + "\"  m.gguf: 24.00 / 32.60 GB (74%)\"])")
+    ok(_a and _b and float(_b["cur"]) > float(_a["cur"])
+           and _b["tot"] == _a["tot"] and _b["pct"] == 74,
+           "T32a parseProg reads resumed-download lines as standing where they are, not 0%")
 
 # ---- Q series (issue #18, T3): the engine queue panel in Monitor ------------
 # Q1 the frontend-synthesized "queued" badge is RETIRED — ADR-0001's one
@@ -783,27 +777,13 @@ ok(bool(_svh) and "_heat1=0" in _svh.group(1),
 _qp = _fn_src(js, "queuePanel")
 ok(bool(_qp), "Q4a queuePanel is extractable for a real run")
 if _qp:
-    import subprocess as _sqp
-    import tempfile as _tqp
-    _SHIM_ZH = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function num(v){if(v==null)return "\u2013";var s=""+Math.round(v);
-  return s.replace(/([0-9])(?=([0-9]{3})+$)/g,"$1,")}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _qcase(args, lang="zh"):
-        """Run queuePanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "qcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_ZH.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _qp + "\nconsole.log(JSON.stringify(queuePanel(%s)));" % args)
-        _r = _sqp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "queuePanel node run failed: " + _r.stderr[:200])
+        """queuePanel(args...) over the shared harness (page tables + helpers)."""
+        out, err = _ph.expr(js, "queuePanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "queuePanel node run failed: " + err[:200])
             return ""
-        return _json.loads(_r.stdout)
+        return out
     # engine truth drives the numbers: live.queued from /metrics, verbatim
     _h1 = _qcase('{"state":"idle","queued":3},null,null,null,true')
     ok("排队" in _h1 and ">3<" in _h1, "Q4b queued count renders from engine live.queued")
@@ -888,12 +868,17 @@ ok(".ev.gate .kind" in css and "var(--warn)" in css, "Q6b .ev.gate rides the war
 for _cls in (".mcard", ".stat", ".qstats", ".sdot", ".mnote"):
     ok(_cls in css, "Q7 mcard primitive has a skin: " + _cls)
 
-# ---- C: conversation cache card (issue #19, T4) ---------------------------
+# ---- C: conversation cache card (issue #19, T4; restated by #34, T8) ------
 # Design record §2: #mon-cache .mcard rides the SAME 2.5s /metrics payload
 # (d.conversation_cache) — zero new requests, zero synthesis. Card presence,
 # each counter group and both degraded states are pinned against the stub
 # factory payloads (tests/stub_common.py _conv_cache = the SIM_STRATA_CCACHE
 # tri-state shipped by T1) run through a real node execution.
+# T8 restated the card in the engine's current words (#34): a summary line that
+# says "N of M requests reused part of their prompt" and a reused-since-start
+# cell whose share of the prompt total is marked 派生/derived. Parking words —
+# 停放 / 接回 / 腾退 / 拒收 — survive the rewrite; a field the engine never sent
+# stays a dash.
 
 # C1 the card shell: right after #mon-queue, before #mon-strip (design §0.1)
 ok('id="mon-cache"' in html
@@ -911,7 +896,12 @@ _ccopy = (("停放缓存读数在开工后点亮", "parking-cache readings light
            "disabled — no parking budget was set at engine boot"),
           ("停放", "parked"), ("停放大小", "parked size"), ("预算 ", "budget "),
           ("停放次", "parks"), ("接回次", "restores"), ("腾退", "evictions"),
-          ("拒收", "refused"), ("RAM 底线", "RAM floor"), ("复用", "reuse"),
+          ("拒收", "refused"), ("RAM 底线", "RAM floor"),
+          (" / ", " of "),
+          (" 次请求复用了部分 prompt", " requests reused part of their prompt"),
+          ("自启动以来前缀复用", "prefix reuse since start"),
+          (" 占 prompt 总量（派生）", " of all prompt tokens (derived)"),
+          ("该引擎未上报 prompt 总量", "the engine reports no prompt-token total"),
           (" tok", " tok"), ("尚未停放过会话", "nothing parked yet"),
           ("接回", "restored"), ("最近事件：", "last: "), ("前 · 上次 ", " ago · "),
           ("该引擎未报告这一字段", "this engine does not report this field"))
@@ -929,30 +919,14 @@ ok(not _cdead, "C2c dead cc.* table copies removed (%d left over)" % len(_cdead)
 _cp = _fn_src(js, "cachePanel")
 ok(bool(_cp), "C3a cachePanel is extractable for a real run")
 if _cp:
-    import subprocess as _sc_c
-    import tempfile as _tc_c
     import stub_common as _stub_c
-    _HELP_C = "\n".join(filter(None, (_fn_src(js, _f) for _f in
-                       ("num", "kfmt", "tstr", "mib", "mibFromMiB", "relm"))))
-    _SHIM_C = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _ccase(args, lang="zh"):
-        """Run cachePanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "ccase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_C.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _HELP_C + "\n" + _cp
-                     + "\nconsole.log(JSON.stringify(cachePanel(%s)));" % args)
-        _r = _sc_c.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "cachePanel node run failed: " + _r.stderr[:300])
+        """cachePanel(args...) over the shared harness."""
+        out, err = _ph.expr(js, "cachePanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "cachePanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # happy face: the FULL stub conversation_cache object renders every group
     _cc_on = _json.dumps(_stub_c._conv_cache("on"))
     _hc1 = _ccase(_cc_on + ",true")
@@ -962,8 +936,12 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){
     ok("预算 4.0 GiB" in _hc1, "C3d budget sub-line prints mibFromMiB(budget_mib)")
     ok(">12<" in _hc1 and ">9<" in _hc1,
        "C3e parks/restores counters render verbatim")
-    ok("14/40" in _hc1 and "3.1K tok" in _hc1,
-       "C3f reuse pair + reused_tokens render verbatim")
+    ok("14 / 40 次请求复用了部分 prompt" in _hc1,
+       "C3f the summary line says it the engine's way: 14 of 40 requests "
+       "reused part of their prompt (#34, T8)")
+    ok(">3.1K tok<" in _hc1 and "31.6% 占 prompt 总量（派生）" in _hc1,
+       "C3f2 reused-since-start total + the prompt-total share, labelled 派生 "
+       "(ADR-0002: the only arithmetic on the card, and it says so)")
 
     # degraded face 1 (SIM_STRATA_CCACHE=absent / cc_mode="absent"): the whole
     # key is missing from an old engine — quiet "not available", card survives
@@ -988,6 +966,53 @@ function esc(s){return String(s).replace(/[&<>"]/g,function(c){
        "C3l last_at:null degrades to cc.never, no phantom timestamp")
     ok("pbar warm none" in _hc4,
        "C3m zero bytes → dashed .pbar.none (parked:0 rule)")
+
+    # ---- the three faces of the restated cell (#34, T8) --------------------
+    # face 1 — 有值: the engine reported both totals, so the share is the very
+    # division Strata's page does, and it is marked as derived, not as a reading.
+    _hx = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                 '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                 '"reused_tokens":4200,"prompt_tokens":12000},true')
+    ok("5 / 12 次请求复用了部分 prompt" in _hx
+       and "35.0% 占 prompt 总量（派生）" in _hx and ">4.2K tok<" in _hx,
+       "C3x value face: the N of M sentence plus the derived 35.0% share of the prompt total")
+    ok("prompt_tokens" not in _hx,
+       "C3x1 field names never reach the screen; only the engine's own numbers do")
+    # face 2 — 引擎未上报该字段: no prompt total → the share is a dash with the
+    # engine's reason, never a division by zero and never a blanked cell.
+    _hy = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                 '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                 '"reused_tokens":4200},true')
+    ok('title="该引擎未上报 prompt 总量"' in _hy
+       and '<span class="k">自启动以来前缀复用</span><b>4.2K tok</b><span class="s">–</span>' in _hy
+       and "占 prompt 总量" not in _hy,
+       "C3x2 no prompt total reported → the total still reads, its share is a "
+       "dash with the engine's reason, never a division invented from a missing field")
+    # face 3 — 未启用: no parking budget, so every parking counter is the engine's
+    # own zero, while prompt reuse keeps happening — the summary sentence and the
+    # derived share ride the counts the engine reported, not the parking state.
+    ok("未启用——" in _hc4 and "14 / 40 次请求复用了部分 prompt" in _hc4
+       and ">0/8<" in _hc4 and "31.6% 占 prompt 总量（派生）" in _hc4
+       and all(w in _hc4 for w in ("停放", "停放大小", "接回次", "腾退", "拒收")),
+       "C3x3 the 未启用 face: parking counters stay 0 (data), reuse copy still "
+       "speaks the engine's sentence, every parking word survives")
+    # both request counts absent → the whole summary line is one dash
+    _hza = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096},true')
+    ok('<p class="mnote">–</p>' in _hza and "次请求" not in _hza,
+       "C3x4 counts the engine never sent leave the summary a dash, not '0 of 0'")
+    # EN mirror of the restated line and of the missing-total face
+    _hxe = _ccase('{"enabled":true,"parked":1,"slots":4,"bytes":1048576,"budget_mib":4096,'
+                  '"parks":3,"restores":1,"evictions":0,"requests":12,"requests_reused":5,'
+                  '"reused_tokens":4200,"prompt_tokens":12000},true', lang="en")
+    ok("5 of 12 requests reused part of their prompt" in _hxe
+       and "35.0% of all prompt tokens (derived)" in _hxe
+       and "prefix reuse since start" in _hxe,
+       "C3x5 EN mirror of the engine's sentence and the derived share")
+    _hye = _ccase('{"enabled":true,"requests":12,"requests_reused":5,"reused_tokens":4200},true',
+                  lang="en")
+    ok('title="the engine reports no prompt-token total"' in _hye
+       and "5 of 12 requests reused part of their prompt" in _hye,
+       "C3x6 EN face 2: same dash + same reason, counts in the engine's order")
 
     import time as _t_c
     # refusal breakdown: refused_total>0 turns warn, the .s sub prints the two
@@ -1083,25 +1108,14 @@ ok(not _mdead, "M2c dead mcp.* table copies removed (%d left over)" % len(_mdead
 _mp = _fn_src(js, "mcpPanel")
 ok(bool(_mp), "M3a mcpPanel is extractable for a real run")
 if _mp:
-    import subprocess as _smp
-    import tempfile as _tsp
     import stub_common as _stub_m
-    _SHIM_M = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-""" + _fn_src(js, "dgEsc") + "\n"
     def _mcase(args, lang="zh"):
-        """Run mcpPanel(args...) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "mcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_M.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _mp + "\nconsole.log(JSON.stringify(mcpPanel(%s)));" % args)
-        _r = _smp.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "mcpPanel node run failed: " + _r.stderr[:300])
+        """mcpPanel(args...) over the shared harness (the real dgEsc, too)."""
+        out, err = _ph.expr(js, "mcpPanel(%s)" % args, lang)
+        if out is None:
+            ok(False, "mcpPanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # the happy face: one row per server, every value verbatim off the stub
     _full = _json.dumps(_stub_m._mcp_payload("full"))
     _hm1 = _mcase(_full + ",0")
@@ -1228,29 +1242,14 @@ ok(not _fdead, "F2c dead fact.*/facts.* table copies removed (%d left over)" % l
 _fp = _fn_src(js, "factsPanel")
 ok(bool(_fp), "F3a factsPanel is extractable for a real run")
 if _fp:
-    import subprocess as _sc_f
-    import tempfile as _tc_f
     import stub_common as _stub_f
-    _HELP_F = "\n".join(filter(None, (_fn_src(js, _f) for _f in ("num", "mibFromMiB"))))
-    _SHIM_F = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _fcase(eng, lang="zh"):
-        """Run factsPanel(eng) in node over the shim; returns its HTML."""
-        _tf = os.path.join(tempfile.gettempdir(), "fcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_F.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + _HELP_F + "\n" + _fp
-                     + "\nconsole.log(JSON.stringify(factsPanel(%s)));" % _json.dumps(eng))
-        _r = _sc_f.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "factsPanel node run failed: " + _r.stderr[:300])
+        """factsPanel(eng) over the shared harness."""
+        out, err = _ph.panel(js, "factsPanel", [eng], lang=lang)
+        if out is None:
+            ok(False, "factsPanel node run failed: " + err[:300])
             return ""
-        return _json.loads(_r.stdout)
-
+        return out
     # the full stub face: eight chips in §4 order, values verbatim
     _fe = dict(_stub_f._facts_engine(), kv="k8v4", spec=4, max_context=524288)
     _hf = _fcase(_fe)
@@ -1412,30 +1411,14 @@ ok(0 <= html.find('id="experts-sec"') and html.find('id="experts-sec"') > html.f
 _hg = _fn_src(js, "heatGate")
 ok(bool(_hg), "H4a heatGate is extractable for a real run")
 if _hg:
-    import subprocess as _sc_h
     import json as _js_h
-    _SHIM_H = r"""
-var LANG="zh";
-function tt(z,e){return LANG==="zh"?z:e}
-function esc(s){return String(s).replace(/[&<>"]/g,function(c){
-  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-"""
     def _hcase(fnexpr, lang="zh", extra=""):
-        _tf = os.path.join(tempfile.gettempdir(), "hcase_%s.js" % lang)
-        with open(_tf, "w", encoding="utf-8") as _f:
-            _f.write(_SHIM_H.replace('var LANG="zh";', 'var LANG="%s";' % lang)
-                     + extra + "\n" + _hg + "\n"
-                     + (_fn_src(js, "tstr") or "") + "\n"
-                     + (_fn_src(js, "heatPos") or "") + "\n"
-                     + (_fn_src(js, "heatAlpha") or "") + "\n"
-                     + (_fn_src(js, "num") or "") + "\n"
-                     + (_fn_src(js, "heatCard") or "") + "\n"
-                     + "console.log(JSON.stringify(%s));" % fnexpr)
-        _r = _sc_h.run(["node", _tf], capture_output=True, text=True, timeout=20)
-        if _r.returncode != 0:
-            ok(False, "heat node run failed: " + _r.stderr[:300])
+        """heat expressions over the shared harness."""
+        out, err = _ph.expr(js, (extra + fnexpr) if extra else fnexpr, lang)
+        if out is None:
+            ok(False, "heat node run failed: " + err[:300])
             return None
-        return _js_h.loads(_r.stdout)
+        return out
     ok(_hcase("heatGate(404,null)") == 0, "H4b 404 face: hidden (never dead UI)")
     ok(_hcase("heatGate(200,{configured:false,ranks:0,rank:[]})") == 0,
        "H4c 200 configured:false face: hidden exactly like the 404 (T70e twin)")
@@ -1543,5 +1526,733 @@ ok('applyTheme(root.dataset.theme==="dark"?"light":"dark")' in js
    and re.search(r'getElementById\("theme"\)\.onclick=function\(\)\{[^}]*heatRepaint', js)
    and re.search(r'function applyLang\(\)\{.*heatRepaint\(\);', js, re.S),
    "H8d repaint is hooked next to the theme click and applyLang (design §5)")
+
+
+# ---- P: monitor board panels (issue #26, T1) ------------------------------
+# The board face becomes pure panels - payload in, HTML out - the same shape
+# the queue/cache/MCP/facts panels already had, and one harness for all of them
+# (tests/panel_harness.py). What is pinned:
+#   P0  the harness runs the whole board over engine-shaped faces and starts
+#       no timer while doing it;
+#   P1  equivalence: the board writes byte-identical markup to the capture taken
+#       from the PRE-refactor app.js (tests/fixtures/monitor_face_golden.json,
+#       regenerate with tests/capture_monitor_face.py) - that is the proof the
+#       page output did not change, not a pair of eyes;
+#   P2  every board face is a top-level function the seam can extract and run;
+#   P3  discipline: a panel body holds no fetch, no timer, no DOM, and reads its
+#       payload argument - while the page loops stay exactly eight;
+#   P4  each panel, run on its own, produces exactly what the pre-refactor board
+#       wrote into that element, plus the figures/dashes an operator reads;
+#   P5  single source: every board screen pair rides a tt() literal inside a panel.
+import json as _pj
+import panel_harness as _ph
+import monitor_faces as _faces
+
+_gold_path = os.path.join(ROOT, "tests", "fixtures", "monitor_face_golden.json")
+ok(os.path.isfile(_gold_path), "P0a the board has a golden face to be held to")
+_gold = (_pj.loads(open(_gold_path, encoding="utf-8").read())
+         if os.path.isfile(_gold_path) else {})
+
+
+def _pdiff(got, want):
+    """The first byte-level disagreement, named by element id - never a wall of diff.
+    One id is skipped by name: the run-window span card, an element an older capture
+    could not have had. P1d pins that every live face really carries it, so the skip
+    cannot hide a lost card."""
+    for _k in sorted(set(want) | set(got or {})):
+        if _k == "mon-speed":
+            continue
+        if (got or {}).get(_k) != want.get(_k):
+            _g = (got or {}).get(_k, "<element not written>")
+            _w = want.get(_k, "<element not written>")
+            _i = next((n for n in range(min(len(_g), len(_w))) if _g[n] != _w[n]),
+                      min(len(_g), len(_w)))
+            return ("\n    %s @%d\n      was: %s\n      now: %s"
+                    % (_k, _i, _w[max(0, _i - 50):_i + 50], _g[max(0, _i - 50):_i + 50]))
+    return ""
+
+_runs = {}
+for _fid in sorted(_faces.FACES):
+    for _lang in ("zh", "en"):
+        _key = _fid + "|" + _lang
+        _blob, _err = _ph.board_face(js, _faces.FACES[_fid], _lang)
+        ok(_blob is not None, "P0b the board renders under the shim: " + _key
+           + ("" if _blob else " :: " + _err[:200]))
+        if _blob:
+            _runs[_key] = _blob
+            ok(_blob["timers"] == [],
+               "P0c load+render started no timer: " + _key)
+
+# P1d the single id an older capture may lack is the run-window span card: a
+# card added since may appear (its own W-pins guard it), but the exception is
+# named here and every live face must really carry it.
+ok(all("mon-speed" in (_gold.get(_kk) or {}) for _kk in _gold),
+   "P1d every live face carries the span card, the only id older captures lack")
+
+# the compared ids are the board's face; the "updated Ns ago" chips speak the
+# wall clock and stay out of the comparison (monitor_faces.COMPARED says which)
+for _key in sorted(_gold):
+    _w = (_runs.get(_key) or {}).get("writes") or {}
+    _miss = [k for k in _faces.COMPARED if k not in _w]
+    ok(not _miss, "P1 face " + _key + " still writes every board element"
+       + (" :: missing " + ",".join(_miss) if _miss else ""))
+    _d = _pdiff({k: _w[k] for k in _faces.COMPARED if k in _w}, _gold[_key])
+    ok(_key in _runs and _d == "",
+       "P1 board face " + _key + " is byte-ident to the pre-refactor capture" + _d)
+
+_PANELS = ("monState", "stateLabel", "ramPct", "ctxTile", "ctxParts", "ctxLegend", "cacheTile", "ramTile",
+           "monTiles", "monTilesPh", "monTotals", "monRows", "monRowsHint",
+           "modelTile", "modelRow", "modelRowPh",
+           "mergedRows", "speedRows", "speedRange", "widePanel", "wideIn",
+           "showAllBtn", "speedWindow", "speedAgg", "monLimit",
+           "hwSample", "hwAverages", "busyPanel",
+           "gpuSub", "pcieWeak", "pcieHead")
+_pb = {}
+for _pn in _PANELS:
+    _pb[_pn] = _ph.fn_src(js, _pn)
+    ok(bool(_pb[_pn]), "P2 " + _pn + " is a top-level panel the seam can drive")
+
+for _pn in sorted(_pb):
+    _b = _pb[_pn]
+    if not _b:
+        continue
+    ok("fetch" not in _b, "P3 " + _pn + " asks for nothing: no fetch in the body")
+    ok("setInterval" not in _b and "setTimeout" not in _b,
+       "P3 " + _pn + " starts no timer of its own")
+    ok("document." not in _b and "getElementById" not in _b,
+       "P3 " + _pn + " touches no DOM - it returns markup, the board places it")
+    ok("mon.data" not in _b,
+       "P3 " + _pn + " reads its payload argument, not the poll global")
+ok(js.count("setInterval") == 8,
+   "P3a panelising the board added no loop: the eight setInterval stay eight")
+# P4 a panel run on its own must produce exactly what the board wrote there
+# before the extraction (golden = the pre-refactor capture), and it must carry
+# the figures an operator reads: engine numbers verbatim, and a dash with the
+# engine's own reason when a field is absent (ADR-0002 - never a synthesis).
+def _pn_eq(name, args, face, eid, lang="zh"):
+    """panel(args...) output == the pre-refactor markup for element eid."""
+    got, err = _ph.panel(js, name, args, lang=lang)
+    want = _gold.get(face + "|" + lang, {}).get(eid)
+    if want is None:
+        ok(False, "P4 no golden markup for " + face + "/" + lang + " #" + eid)
+        return ""
+    if got is None:
+        ok(False, "P4 " + name + " run failed :: " + err[:200])
+        return ""
+    ok(got == want, "P4 " + name + " alone == pre-refactor #" + eid
+       + " (" + face + "/" + lang + ")")
+    return got
+
+_hbusy = _faces.FACES["busy"]["payload"]
+_hsparse = _faces.FACES["sparse"]["payload"]
+_hoff = _faces.FACES["off"]["payload"]
+_mt = _pn_eq("monTiles", [_hbusy, True, {"power": 313, "temp": 74, "span": "busy", "capPct": 86}], "busy", "mon")
+if _mt:
+    ok(">41.7<" in _mt and "上下文填充" in _mt and "6.9K / 256K tok" in _mt,
+       "P4b live tok_s + the engine window arithmetic ride the tiles unchanged")
+    ok(">7,711<" in _mt and "Gen4 x16" in _mt and ">9.8<" in _mt,
+       "P4c slots, the trained PCIe link and the transfer rate stay verbatim")
+    ok("SomeGPU 24G" in _mt and 'viewBox="0 0 100 32"' in _mt
+       and "pbar warm" in _mt and "pbar ram" in _mt,
+       "P4d the gpu name escapes, the sparklines and both band bars survive")
+_pn_eq("monTiles", [_hsparse, True, {"power": None, "temp": None, "span": "忙区间均值", "capPct": None}], "sparse", "mon")
+_pn_eq("monTiles", [_hoff, False, {"power": 344, "temp": 91, "span": "busy", "capPct": 98}], "off", "mon")
+_mt2 = _ph.panel(js, "monTiles", [_hsparse, True, {"power": None, "temp": None, "span": "忙区间均值", "capPct": None}])[0] or ""
+ok("需 psutil" in _mt2 and "\u2013" in _mt2 and "262144" not in _mt2,
+   "P4e an absent field stays a dash with the engine's reason - no window, no zero")
+_mtph = _pn_eq("monTilesPh", [], "nometrics", "mon")
+ok("载入后点亮" in _mtph and 'viewBox="0 0 100 32"' in _mtph,
+   "P4f the no-metrics face is a panel too: placeholder tiles, same band rows")
+_rows = _pn_eq("monRows", [_hbusy, 12], "busy", "mon-tb")
+ok(_rows.count("<tr>") == 3 and "91.2%" in _rows and "+8.4% PCIe" in _rows,
+   "P4g the retained rows and the hit-rate face render as before")
+ok("16:00" in _rows and 'class="fin len"' in _rows and 'class="fin stop"' in _rows,
+   "P4h row times ride tstr() over the engine epoch; finish codes keep their words")
+_pn_eq("monRows", [_hsparse, 12], "sparse", "mon-tb")
+_pn_eq("monRows", [_hbusy, 12], "busy", "mon-tb", lang="en")
+_hint = _pn_eq("monRowsHint", [_hbusy, 12], "busy", "mon-hint")
+ok("留存 44 条" in _hint and "最近 3 条" in _hint,
+   "P4i the run-window note states the count the engine keeps AND the rows this face really has")
+_pn_eq("monRowsHint", [_hsparse, 12], "sparse", "mon-hint")
+_tot = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip")
+ok("11月24日 10:26" in _tot and "<b>12</b> 次请求" in _tot and "<b>19,000</b>" in _tot,
+   "P4j the totals line names the window it speaks for, engine numbers only")
+_tot0 = _pn_eq("monTotals", [_hsparse], "sparse", "mon-strip")
+ok("本次会话尚无请求" in _tot0,
+   "P4k an all-zero totals window says so plainly, inventing no averages")
+_toten = _pn_eq("monTotals", [_hbusy], "busy", "mon-strip", lang="en")
+ok("Nov 24 10:26" in _toten and "(cached <b>22,000</b>)" in _toten,
+   "P4l the EN totals mirror: same numbers, same pinned clock")
+_ctx = _ph.panel(js, "ctxTile", [_hbusy, True])[0] or ""
+_ctxr = _ph.panel(js, "ctxTile", [_hoff, True])[0] or ""
+ok(_ctx and _ctx in _mt and "6.9K / 256K tok" in _ctx,
+   "P4m ctxTile returns the very tile the board places in the speed band")
+ok("24.6K / 128K tok" in _ctxr and _ctxr not in _mt,
+   "P4n the reading face computes its own fill - nothing carries over")
+_cc = _ph.panel(js, "cacheTile", [_hbusy])[0] or ""
+_ram = _ph.panel(js, "ramTile", [_hbusy])[0] or ""
+ok(_cc in _mt and _ram in _mt,
+   "P4o the expert-cache and RAM tiles compose the band grid unchanged")
+_st = _ph.panel(js, "monState", [_hbusy, True])[0]
+_st2 = _ph.panel(js, "monState", [_hoff, False])[0]
+ok(_st == "generating" and _st2 == "unloaded",
+   "P4p state follows live.state; an off-post backend forces unloaded")
+_rp = _ph.panel(js, "ramPct", [_hbusy])[0]
+ok(isinstance(_rp, float) and abs(_rp - 89.7) < 0.05,
+   "P4q the RAM level figure is the engine's own ratio, not a second reading")
+
+# P5 single source: the board's copy lives as tt() pairs inside the panels -
+# the rule the Q/C/M/F series already hold, now for the board itself.
+_psrc = ("\n".join(_b for _b in _pb.values() if _b) + _ph.var_src(js, "TILES")
+         + _ph.var_src(js, "BANDS") + _ph.var_src(js, "FIN")
+         + _ph.var_src(js, "MF_TT") + _ph.var_src(js, "MFLOWS"))
+_pcopy = (("解码速度","decode speed"),("预填速度","prefill speed"),("GPU 负载","GPU load"),("显存占用","VRAM use"),("GPU 温度","GPU temp"),("GPU 功耗","GPU power"),("PCIe→显存","PCIe→VRAM"),("磁盘读取","disk read"),("上下文填充","ctx fill"),("最近请求占窗口比","recent req / window"),("显存专家缓存","expert cache"),("槽","slots"),("热专家占显存比","hot experts / VRAM"),("系统内存","system RAM"),("载入后点亮","lights up once loaded"),("利用率","util"),("负载","load"),("需 psutil","psutil needed"),("共 ","total "),("上限 ","cap "),("阈值 90°C","thresh 90°C"),(" 核 · "," cores · "),(" 线程"," threads"),("写 ","write "),("% 显存","% VRAM"),(" GB · 水位 "," GB · floor "),("待机","standby"),("读提示词","prompt decode"),("生成中","generating"),("排队中","queued"),("已卸载","offloaded"),("异常","stale"),("decode · 运行均值","decode · run mean"),("运行均值","run mean"),("上次请求","last req"),("等待首次","awaiting first"),("prefill · 运行均值","prefill · run mean"),("当前 decode","current decode"),("当前 prefill","current prefill"),("自 ","since "),(" 起：<b>"," · <b>"),("</b> 次请求 · 读取 prompt <b>","</b> reqs · prompt reads <b>"),("（复用 <b>"," (cached <b>"),("</b>） · 生成 <b>","</b>) · generated <b>"),("启动","booted"),("本次会话尚无请求——统计从引擎启动起累计","no requests this session — counters run since engine start"),("尚无请求记录 —— 开工后，每一次生成都会逐行落在这张表里","no requests yet — every generation lands here, one row at a time"),("留存 ","kept "),(" 条 · 表内显示最近 "," rows · the table shows the newest "),(" 条 · 表内显示全部取回的 "," rows · the table shows every row in hand: "),(" 条",""),("推理速度","inference"),("主机","host"),("GPU 与显存","GPU & VRAM"),("模型名","model"),("模型","model"),("GPU 与显存","GPU & VRAM"),("引擎版本","engine version"),("每次请求","per request"),("前缀复用","prefix reuse"),("统计窗口","run window"),("上下文 · 引擎自报","context · as the engine reports"),(" 进"," in"),(" 出"," out"),(" 请求"," reqs"),("引擎自报","as the engine reports"),("读入中","reading"),("生成中","answer"),("余量","free"),(" 显存"," vram"),("卡 ","card "),("PCIe 最弱链路 ","weakest PCIe link "),("（低于该卡槽位能力）"," (below this card slot capability)"),("显示全部","show all"),("只看最近","show fewer"),("起","since"),(" 请求"," reqs"),("显示全部","show all"),("只看最近","show fewer"),("窗口保留","rows kept"),("样本","samples"),("保留窗口 · 引擎自报上限","retained window"),("最低","min"),("最高","max"))
+ok(_tpairs(_psrc, _pcopy),
+   "P5 all %d board screen pairs ride tt() literals in the panels/tables" % len(_pcopy))
+# P6 the anchor: the board now opens with the model card, and the card is the
+# engine's own words only - no fallback, no literal (ADR-0002).
+_oldp = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t3.json")
+ok(os.path.isfile(_oldp), "P6a the pre-anchor golden is kept beside the live one")
+_pre = json.load(io.open(_oldp, encoding="utf-8")) if os.path.isfile(_oldp) else {}
+_DASH = "\u2013"
+_mr = _ph.panel(js, "modelRow", [_hbusy, True])[0] or ""
+ok("stub:aaa-m1" in _mr and "v0.1.56" in _mr and "ctxwin" not in _mr
+   and "引擎自报" in _mt and "K tok" in _mt,
+   "P6c the card names the model and version; the window is stated once, on the gauge")
+_mt_en = _ph.panel(js, "monTiles", [_hbusy, True, {"power": 313, "temp": 74, "span": "busy", "capPct": 86}], lang="en")[0] or ""
+ok(">41.7<small>tok/s</small>" in _mt and "当前 decode" in _mt and "prefill · 运行均值" in _mt
+   and "最低 41.6" in _mt and "45.7" in _mt and "984" in _mt and "2042" in _mt
+   and "min 41.6 – max 45.7" in _mt_en and "min 984 – max 2042" in _mt_en,
+   "P6d-1 one speed tile carries current, run mean and the window span together")
+ok("运行均值 40.2" in _mt and "运行均值 1980.4" in _mt
+   and "run mean 40.2" in _mt_en and "run mean 1980.4" in _mt_en,
+   "P6d-2 the speed subs carry the engine own means 40.2 and 1980.4, not just the words")
+_mtr = _ph.panel(js, "monTiles", [_hoff, True, {}])[0] or " "
+ok("运行均值 2110" in _mtr and _mtr.count("运行均值") == 1 and "上次请求" in _mtr,
+   "P6d-3 the reading face names the one mean the engine reports and claims no other")
+_mtp = _ph.panel(js, "monTiles", [_hsparse, True, {}])[0] or " "
+ok("运行均值" not in _mtp and "最低" not in _mtp and "按窗口合计" not in _mtp,
+   "P6d-4 a live with no *_mean fields claims no mean, prints no span, no bare label")
+_idle = dict(_hbusy, live=dict(_hbusy["live"], state="idle", tok_s=None, tok_s_mean=None, prefill_tok_s_mean=None))
+_mtidle = _ph.panel(js, "monTiles", [_idle, True, {}])[0] or " "
+ok("运行均值" not in _mtidle and ">41.8<small>tok/s</small>" in _mtidle
+   and "按窗口合计" not in _mtidle and "463" not in _mtidle and "1980.4" not in _mtidle,
+   "P6d-5 the idle face aggregates its own rows (41.8 t/s over the retained rows), never the whole-window total nor a mean it has no field for")
+ok("ctxwin" not in _mr and "perreq" not in _mr and "by.reuse=" not in js
+   and ">41.6 t/s<" not in _mr and ">463 t/s<" not in _mr and ">3.4K" not in _mr,
+   "P6d nothing on the board says the window, the reuse share or an average twice")
+_mrs = _ph.panel(js, "modelRow", [_hsparse, True])[0] or ""
+_mtsp = _ph.panel(js, "monTiles", [_hsparse, True, {}])[0] or ""
+ok(_mtsp.count(">" + _DASH + "<") >= 4,
+   "P6e an older engine leaves every absent figure a dash, not a guess (%d seen)" % _mtsp.count(">" + _DASH + "<"))
+ok("v0.1.40" in _mrs and "262.1K" not in _mrs and "262.1K" not in _mt,
+   "P6f the version still reads, and no number is stated twice on the board")
+_mrp = _ph.panel(js, "modelRowPh", [])[0] or ""
+ok(_mrp.count(">" + _DASH + "<") >= 2 and "载入后点亮" in _mrp,
+   "P6g the pre-load face carries the same two card cells, every figure quiet")
+# K45 (defect 1, the owner rule): one definition end to end on a speed card. The
+# printed value IS the aggregate over the very rows the printed 最低/最高 walk, so
+# it can never land outside the figures beside it - the property read by eye.
+def _k45_cards(markup):
+    """the two speed cards as {label: (printed value, printed min, printed max, sub)}"""
+    out = {}
+    for _m in re.finditer('<div class="lab">(解码速度|预填速度)</div>.*?'
+                          '<div class="val">(.*?)</div><div class="sub">(.*?)</div>',
+                          markup, re.S):
+        def _fig(txt, pat):
+            _r = re.search(pat, txt)
+            return None if not _r else float(_r.group(1).replace(",", ""))
+        out[_m.group(1)] = (_fig(_m.group(2), r"(-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _fig(_m.group(3), r"最低 (-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _fig(_m.group(3), r"最高 (-?[0-9][0-9,]*(?:\.[0-9]+)?)"),
+                            _m.group(3))
+    return out
+
+
+def _k45_outside(cards, eps):
+    """a value outside its own span, allowing for the rounding that card does"""
+    bad = {}
+    for _lab, (_v, _lo, _hi, _sub) in cards.items():
+        if _v is None or _lo is None or _hi is None:
+            continue
+        if _v + eps[_lab] < _lo or _v - eps[_lab] > _hi:
+            bad[_lab] = (_v, _lo, _hi)
+    return bad
+
+
+_K45_EPS = {"解码速度": 0.05, "预填速度": 0.5}
+_k45b = _k45_cards(_mt)
+_k45i = _k45_cards(_mtidle)
+ok(not _k45_outside(_k45b, _K45_EPS),
+   "K45a the busy card value lies between the 最低 and 最高 beside it: %s" % _k45b)
+ok(not _k45_outside(_k45i, _K45_EPS),
+   "K45b the no-mean face keeps the same invariant: %s" % _k45i)
+# the aggregate recomputed here, over the rows the span walks: arithmetic over the
+# engine own fields (prompt_read / prompt_ms, decode_tok_s / decode_ms), never a
+# second reading of the same window (ADR-0002).
+_k45_rows = [r for r in _hbusy["requests"] if r.get("prompt_ms")]
+_k45_pre = (sum(r["prompt_read"] if r.get("prompt_read") is not None
+                else r["prompt_tokens"] - r["reused"] for r in _k45_rows)
+            / (sum(r["prompt_ms"] for r in _k45_rows) / 1000.0))
+_k45_dec = (sum(r["decode_tok_s"] * r["decode_ms"] for r in _k45_rows)
+            / sum(r["decode_ms"] for r in _k45_rows))
+_k45ag = _ph.panel(js, "speedAgg", [_hbusy["requests"]])[0]
+ok(abs(_k45ag["prefill"] - _k45_pre) < 1e-6 and abs(_k45ag["decode"] - _k45_dec) < 1e-6,
+   "K45c the aggregate is read-tokens over the engine prompt_ms (%.2f t/s) and the same "
+   "weighing over decode_ms (%.2f t/s)" % (_k45_pre, _k45_dec))
+ok(_k45i["预填速度"][0] == round(_k45_pre)
+   and _k45i["解码速度"][0] == round(_k45_dec * 10) / 10.0,
+   "K45d the tile value IS that aggregate over the same rows: %.0f prefill, %.1f decode"
+   % (_k45_pre, _k45_dec))
+
+# K46 (defect 2): a phrase in the sub-line never ships without its number.
+ok("按窗口合计" not in js and "from the window totals" not in js,
+   "K46a the label that carried no figure is out of the source for good")
+ok(_k45b["解码速度"][3] == "当前 decode · 运行均值 40.2 – 最低 41.6 – 最高 45.7"
+   and _k45b["预填速度"][3] == "prefill · 运行均值 1980.4 – 最低 984 – 最高 2042",
+   "K46b the busy subs name every figure they print: %r / %r"
+   % (_k45b["解码速度"][3], _k45b["预填速度"][3]))
+ok(_k45i["解码速度"][3] == "最低 41.6 – 最高 45.7"
+   and _k45i["预填速度"][3] == "最低 984 – 最高 2042",
+   "K46c the no-mean subs hold no bare label, only the span they can figure: %r / %r"
+   % (_k45i["解码速度"][3], _k45i["预填速度"][3]))
+ok(_k45_cards(_mtsp)["解码速度"][3] == "等待首次"
+   and _k45_cards(_mtsp)["预填速度"][3] == "等待首次",
+   "K46d with nothing measured the sub states the state, never a phrase over a dash")
+# a face the aggregate cannot weigh: the engine rated the rows but never stated
+# their seconds, so the newest row own figure has to stand on its own.
+_nfw = dict(_hbusy,
+            live=dict(_hbusy["live"], state="idle", tok_s=None, tok_s_mean=None,
+                      prefill_tok_s_mean=None),
+            requests=[{"id": 92, "gen": 3, "time": 1764000200.0, "finish": "cancel",
+                       "prompt_tokens": 100, "reused": 0, "output_tokens": 30,
+                       "decode_ms": None, "decode_tok_s": 60.0, "duration_s": 1.0,
+                       "hit_rate": None},
+                      {"id": 93, "gen": 3, "time": 1764000100.0, "finish": "cancel",
+                       "prompt_tokens": 80, "reused": 0, "output_tokens": 20,
+                       "decode_ms": None, "decode_tok_s": 30.0, "duration_s": 1.0,
+                       "hit_rate": None}],
+            totals={"requests": 2, "prompt_tokens": 180, "reused": 0, "output_tokens": 50,
+                    "prompt_ms": 0.0, "decode_ms": 0.0, "since": 1763980000.0})
+_k45n = _k45_cards(_ph.panel(js, "monTiles", [_nfw, True, {}])[0] or " ")
+ok(_k45n["解码速度"][0] == 60.0 and _k45n["解码速度"][3] == "最低 30 – 最高 60",
+   "K45e an unweighable window falls back to the newest row own figure, beside its own span: %r"
+   % (_k45n["解码速度"],))
+ok(not _k45_outside(_k45n, _K45_EPS),
+   "K45f the value-in-span invariant holds on that face too: %s" % _k45n)
+ok('grid-template-columns:repeat(4,minmax(0,1fr))' in css and 'gap:14px' in css
+   and 'grid-template-columns:repeat(2,minmax(0,1fr))' in css,
+   "K43a the wall is a fixed 4-up grid (2-up narrow) with one gap rhythm")
+def _k44_spans(markup):
+    """the cards of one band section, in markup order, as the columns each takes"""
+    out = []
+    for _cls in re.findall(r'<div class="(tile[^"]*)"', markup):
+        _w = _cls.split()
+        if "span2" in _w:
+            out.append(2)
+        elif any(_x.startswith("span") for _x in _w):
+            out.append(0)                     # a third size: never legal here
+        else:
+            out.append(1)
+    return out
+
+
+def _k44_rows(spans, cols):
+    """pack the cards into rows of `cols` columns and report what each row carries,
+    so a row left short reads as a hole instead of passing unnoticed"""
+    rows, cur = [], 0
+    for _s in spans:
+        if _s == 0 or _s > cols:
+            return [-1]
+        if cur + _s > cols:
+            rows.append(cur)
+            cur = _s
+        else:
+            cur += _s
+    rows.append(cur)
+    return rows
+
+_k43b = re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>', _mt, re.S)
+_k43c = [_k44_spans(_s) for _s in _k43b]
+ok(_k43c == [[2, 2], [1, 1, 2], [2, 2], [1, 1, 1, 1], [1, 1, 1, 1]],
+   'K43b five bands, and each one says how wide its cards are: the two model cards, the '
+   'three inference cards (the gauge is a half-row), the window paired with the samples, '
+   'then the GPU row and the host row of four quarters')
+ok(all(all(_r == 4 for _r in _k44_rows(_sp, 4)) for _sp in _k43c),
+   'K43c every band fills its 4-column rows completely: no hole, no full-row card')
+ok(not re.findall('<em>([^<]*)</em>', _mt + _mtsp) or all(
+    re.fullmatch('[-0-9.,KM\u2013\u2014]+', x)
+    for x in re.findall('<em>([^<]*)</em>', _mt + _mtsp)),
+   'K43d every legend figure is a number or a dash, never an unevaluated expression')
+# a quote-splice that never evaluates must never reach the page, in any captured face
+_k43e = [v for _f in _gold.values() for k2, v in (_f or {}).items() if 'pre' not in k2 and 'anchor' not in k2]
+ok(not any(('+ DASH +' in v or 'dashTxt(' in v or '+ tt(' in v) for v in _k43e),
+   'K43e no captured face carries an unevaluated expression of any kind')
+
+# K44 (the owner rule, pinned as an INVARIANT rather than as today's numbers): the wall
+# is a tidy grid of exactly two card sizes - a quarter of the row or half of it - and no
+# row starts before the one above it is completely filled. Walks the #mon markup of every
+# captured face, the quiet placeholder faces included.
+_k44bad = {}
+for _fk in sorted(_gold):
+    _fmark = (_gold[_fk] or {}).get('mon') or ''
+    _fsecs = re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>', _fmark, re.S)
+    if not _fsecs:
+        _k44bad[_fk] = 'the face carries no band section at all'
+        continue
+    for _si, _s in enumerate(_fsecs):
+        _sp = _k44_spans(_s)
+        if not _sp:
+            _k44bad['%s#%d' % (_fk, _si)] = 'a band with no cards'
+        elif 0 in _sp:
+            _k44bad['%s#%d' % (_fk, _si)] = 'a card spans more than half the row: %s' % _sp
+        elif any(_r != 4 for _r in _k44_rows(_sp, 4)):
+            _k44bad['%s#%d' % (_fk, _si)] = 'a row is left short: cards=%s rows=%s' % (
+                _sp, _k44_rows(_sp, 4))
+ok(not _k44bad,
+   'K44a all %d captured faces tile their bands into complete 4-column rows'
+   % len(_gold)
+   + ('' if not _k44bad else ' :: ' + '; '.join('%s: %s' % _kv for _kv in sorted(_k44bad.items())[:4])))
+_k44sizes = sorted({x for _fk in sorted(_gold)
+                    for _s in re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                                         (_gold[_fk] or {}).get('mon') or '', re.S)
+                    for x in _k44_spans(_s)})
+ok(_k44sizes == [1, 2],
+   'K44b only two card sizes exist anywhere on the wall, a quarter and a half (saw %s)'
+   % _k44sizes)
+_k44shape = {tuple(tuple(_k44_spans(_s)) for _s in
+                  re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                             (_gold[_fk] or {}).get('mon') or '', re.S))
+             for _fk in sorted(_gold)}
+ok(len(_k44shape) == 1 and next(iter(_k44shape)) ==
+   ((2, 2), (1, 1, 2), (2, 2), (1, 1, 1, 1), (1, 1, 1, 1)),
+   'K44c every face, live or placeholder, composes the same five bands at the same sizes: %s'
+   % sorted(_k44shape))
+_k44thin = {}
+for _fk in sorted(_gold):
+    for _si, _s in enumerate(re.findall(r'<section class="mgrp"[^>]*>(.*?)</section>',
+                                        (_gold[_fk] or {}).get('mon') or '', re.S)):
+        _sp = _k44_spans(_s)
+        if any(_r != 2 for _r in _k44_rows(_sp, 2)):
+            _k44thin['%s#%d' % (_fk, _si)] = 'cards=%s rows=%s' % (_sp, _k44_rows(_sp, 2))
+ok(not _k44thin,
+   'K44d the wall stays full at the 2-up breakpoint too (a half-row card simply takes the '
+   'whole narrow row, so nothing orphans)'
+   + ('' if not _k44thin else ' :: ' + '; '.join('%s: %s' % _kv for _kv in sorted(_k44thin.items())[:4])))
+ok('.mgrp .tile.span2{grid-column:span 2}' in css and '.mgrp.wide' not in css
+   and '.mgrp>div{' not in css and 'style="--c:' not in js and '<div class="mrow">' not in js,
+   'K44e the span rides in the markup, not in a wrapper: the wide / mrow / --c scaffolding is gone')
+
+
+# W series (T4): the run window — the engine's own retained count drives the
+# table size, the widened pull merges rows without inventing them, and the
+# min/max are arithmetic over the rows the engine reported (ADR-0002).
+_pre4 = json.load(io.open(os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t4.json"),
+                          encoding="utf-8"))
+_tb_new = (_gold.get("busy|zh") or {}).get("mon-tb") or ""
+_tb_old = (_pre4.get("busy|zh") or {}).get("mon-tb") or ""
+ok(_tb_new.count("<tr>") == _tb_old.count("<tr>") == 3,
+   "W1 the busy face has fewer requests than either cap, so the table itself did not grow")
+_hint_new = (_gold.get("busy|zh") or {}).get("mon-hint") or ""
+ok("44" in _hint_new and "最近 3 条" in _hint_new and "最近 12 条" not in _hint_new,
+   "W2 the hint states the engine kept 44 and the 3 rows this face really has in hand")
+_mr3 = _ph.panel(js, "mergedRows", [_hbusy, _hbusy["requests"]])[0]
+ok(len(_mr3) == 3, "W3a no widened pull: the merged set is exactly the payload rows")
+_wide3 = [dict(_hbusy["requests"][0]),
+          {"id": 91, "time": 1764000060.0, "finish": "stop", "prompt_tokens": 10,
+           "reused": 5, "output_tokens": 2, "prompt_ms": 100.0, "decode_ms": 500.0,
+           "decode_tok_s": 4.0, "duration_s": 1.0, "hit_rate": 0.5}]
+_mr4 = _ph.panel(js, "mergedRows", [_hbusy, _wide3])[0]
+ok(len(_mr4) == 4 and _mr4[0]["id"] == 91,
+   "W3b widened rows join the set, newest first")
+_mr5 = _ph.panel(js, "mergedRows", [_hbusy, list(_hbusy["requests"])[::-1]])[0]
+ok(len(_mr5) == 3, "W3c merging a payload with itself adds no phantom rows")
+_bb = _ph.panel(js, "showAllBtn", [_hbusy, False, 12])[0]
+ok(_bb["visible"] and "显示全部" in _bb["label"] and "44" in _bb["label"],
+   "W0a a bigger retained window shows the toggle with the engine own count")
+_bb2 = _ph.panel(js, "showAllBtn", [_hbusy, True, 12])[0]
+ok(_bb2["open"] and "只看最近" in _bb2["label"], "W0b the open face reads show-fewer")
+_bb3 = _ph.panel(js, "showAllBtn", [dict(_hbusy, requests_kept=3), True, 12])[0]
+ok(not _bb3["visible"] and not _bb3["open"] and "(" not in _bb3["label"],
+   "W0c a small window hides the toggle: the board never invents a count")
+# W0d/W0e (defect 3): the run-window toggle is a real control - the open face
+# renders every kept row, the collapsed face the newest dozen, and the note under
+# the table says which face the reader is looking at.
+_w20 = [{"id": 300 + _i, "gen": 3, "time": 1764000300.0 + _i, "finish": "stop",
+         "prompt_tokens": 500, "reused": 100, "prompt_read": 400, "prompt_total": 500,
+         "output_tokens": 50, "prompt_ms": 200.0, "decode_ms": 1000.0,
+         "decode_tok_s": 50.0, "duration_s": 1.2, "hit_rate": 0.2} for _i in range(20)]
+_d20 = dict(_hbusy, requests=_w20, requests_kept=20)
+_w0lim = _ph.panel(js, "monLimit", [_d20, False, _w20])[0]
+_w0open = _ph.panel(js, "monLimit", [_d20, True, _w20])[0]
+_w0r1 = (_ph.panel(js, "monRows", [_d20, _w0lim])[0] or "").count("<tr>")
+_w0r2 = (_ph.panel(js, "monRows", [_d20, _w0open])[0] or "").count("<tr>")
+ok(_w0lim == 12 and _w0open == 20 and _w0r1 == 12 and _w0r2 == 20 and _w0r2 != _w0r1,
+   "W0d the toggle moves the table: 20 kept rows land as %d collapsed, %d open"
+   % (_w0r1, _w0r2))
+_w0h1 = _ph.panel(js, "monRowsHint", [_d20, _w0lim, False])[0]
+_w0h2 = _ph.panel(js, "monRowsHint", [_d20, _w0open, True])[0]
+ok("最近 12 条" in _w0h1 and "全部取回的 20 条" in _w0h2 and _w0h1 != _w0h2,
+   "W0e the note states which face is showing: %r vs %r" % (_w0h1, _w0h2))
+ok(_ph.panel(js, "monRows", [_d20, _w0open])[0].count("<tr>")
+   == (_gold.get("busy|zh") or {}).get("mon-tb", "").count("<tr>") + 17,
+   "W0f the open face really carries the rows the collapsed one hides")
+_sr = _ph.panel(js, "speedRange", [_hbusy["requests"]])[0]
+ok(abs(_sr["decode"]["min"] - 41.6) < 0.05 and abs(_sr["decode"]["max"] - 45.7) < 0.05
+   and _sr["decode"]["n"] == 3,
+   "W4a the decode span is the slowest/fastest of the reported rows, not a guess")
+ok(_sr["prefill"]["n"] == 3 and _sr["prefill"]["min"] > 0,
+   "W4b the prefill span counts the tokens the engine read over its own prompt time")
+_sr0 = _ph.panel(js, "speedRange", [[]])[0]
+ok(_sr0["decode"] is None and _sr0["prefill"] is None,
+   "W4c no samples → no span, never a zero-width one")
+_pre_cells = _ph.panel(js, "monRows", [_hbusy, 12])[0] or " "
+ok(abs(_sr["prefill"]["min"] - 984) < 0.5 and abs(_sr["prefill"]["max"] - 2042) < 0.5
+   and abs(_ph.panel(js, "preRate", [_hbusy["requests"][0]])[0] - 984) < 0.5
+   and ">984<" in _pre_cells and ">2042<" in _pre_cells and ">2000<" in _pre_cells,
+   "W4d the 预填 column and the tile span are the same helper: 984 / 2000 / 2042")
+_read_row = [{"id": 91, "gen": 3, "time": 1764000060.0, "finish": "cancel", "prompt_tokens": 1204,
+              "reused": 1024, "prompt_read": 90, "output_tokens": 64, "prompt_ms": 90.0,
+              "decode_ms": 1400.0, "decode_tok_s": 45.7, "duration_s": 1.6}]
+_sr2 = _ph.panel(js, "speedRange", [_read_row])[0]
+_cells2 = _ph.panel(js, "monRows", [{"requests": _read_row}, 12])[0] or " "
+ok(abs(_sr2["prefill"]["min"] - 1000) < 0.05 and abs(_sr2["prefill"]["max"] - 1000) < 0.05
+   and ">1000<" in _cells2 and ">2000<" not in _cells2,
+   "W4e a mid-read stop rates on the tokens the engine read (90 tok / 0.09 s = 1000 t/s), not on the ones it would have read")
+_wp = _ph.panel(js, "widePanel", [_sr])[0]
+ok("最低 41.6" in _mt and "最高 45.7" in _mt and "样本" in _wp and "41.6" not in _wp,
+   "W5 the window span rides the speed tile, the wide card keeps only the sample count")
+_wp0 = _ph.panel(js, "widePanel", [_sr0])[0]
+ok("2048 – 2048" not in _mt2 and "min" not in _mt2 and "样本" in _wp0,
+   "W5b a window we never widened adds no span to the tile")
+ok('id="mon-showall"' in html and '"mon.showall"' in i18njs,
+   "W6 the show-all control ships with its static label in the word source")
+_sw = _fn_src(js, "fetchWide")
+ok(bool(_sw) and "requests=all" in _sw and "_widefail" in _sw and "setInterval" not in _sw,
+   "W7 the widened pull is one on-demand fetch, fail-and-stop, no timer")
+ok(js.count("_widefail=0") >= 3, "W7b events re-arm it: token save, lifecycle op, model switch")
+
+# W8/W9 (T5): the busy-run average — only working seconds weigh in, capped by
+# a declared gap; an empty window yields no figure, never a zero.
+ok(_ph.panel(js, "hwSample", [[], 100, 102, {"gpu_power": 300, "gpu_temp": 70}, False])[0] == [],
+   "W8a an idle/unloaded state adds no sample")
+_w8 = _ph.panel(js, "hwSample", [[], 100, 105, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(len(_w8) == 1 and _w8[0]["w"] == 2, "W8b a long gap is capped at the declared 2 s")
+_w8b = _ph.panel(js, "hwSample", [[], 100, 100, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(_w8b == [], "W8c no elapsed seconds since the last sample adds no weight")
+_w8c = _ph.panel(js, "hwSample", [[], None, 100, {"gpu_power": 300, "gpu_temp": 70}, True])[0]
+ok(len(_w8c) == 1 and _w8c[0]["w"] == 1, "W8d the first watched sample stands for one second")
+_av = _ph.panel(js, "hwAverages", [[{"w": 2, "p": 300, "t": [70]}, {"w": 1, "p": 280, "t": [80]}]])[0]
+ok(abs(_av["power"] - 293.33) < 0.05 and abs(_av["temps"][0] - 73.33) < 0.05,
+   "W9a seconds, not polls, weigh the mean (2 s at 300 W + 1 s at 280 W)")
+_av0 = _ph.panel(js, "hwAverages", [[]])[0]
+ok(_av0["power"] is None and _av0["seconds"] == 0, "W9b no watched time means no figure")
+_bp = _ph.panel(js, "busyPanel", [{"seconds": 40, "power": 301.2, "temps": [74.4]}, 350])[0]
+ok(_bp["power"] == 301 and _bp["temp"] == 74 and "观察 40" in _bp["span"] and _bp["capPct"] == 86,
+   "W9c the figure says what span it watched and how near the cap it ran")
+_bp0 = _ph.panel(js, "busyPanel", [_av0, 0])[0]
+ok(_bp0["power"] is None and _bp0["capPct"] is None, "W9d an unwatched window draws nothing")
+# K40 (T7): multi-card readings and the weakest PCIe link, both from the
+# engine's own per-card fields; a single-card engine says nothing at all.
+_gs = _ph.panel(js, "gpuSub", [_hoff])[0] or ""
+ok(_gs.count("gpucard") == 2 and "#0" in _gs and "#1" in _gs,
+   "K40a a two-card engine lists one line per card, indexed as the engine names them")
+_gs1 = _ph.panel(js, "gpuSub", [_hbusy])[0] or ""
+ok(_gs1 == "", "K40b no gpus array means no invented per-card lines")
+_pw = _ph.panel(js, "pcieWeak", [_hoff["hardware"]])[0]
+ok(_pw and _pw.get("index") == 1,
+   "K40c the weak link is the card the engine reports as below its slot")
+_pw0 = _ph.panel(js, "pcieWeak", [_hsparse["hardware"]])[0]
+ok(_pw0 is None, "K40d a link at its capability raises no note")
+_phx = _ph.panel(js, "pcieHead", [_hoff["hardware"]])[0] or ""
+ok("Gen3/Gen4" in _phx and "x8x16" in _phx and "卡 1" in _phx,
+   "K40e the headline states the link against its capability, per card")
+ok(_ph.panel(js, "pcieHead", [_hsparse["hardware"]])[0] == "",
+   "K40f no weak link, no headline")
+ok("最弱链路" in _phx, "K40g the note is bilingual copy, not a machine name")
+
+# K41 (#29/#33 shape): the per-card lines live inside the GPU tile, and the
+# context card shares a row with the request table on a wide screen.
+_k41a = _ph.panel(js, "monTiles", [_hoff, False, {}])[0] or ""
+_k41b = _k41a.find('</div><div class="tile', _k41a.index("GPU 负载"))
+ok(_k41b > -1 and _k41a.index("gpucard") > _k41a.index("GPU 负载")
+   and _k41a.index("gpucard") < _k41b,
+   "K41a the per-card lines live inside the GPU tile, not beside the wall")
+ok("class=\"monwrap\"" in html
+   and ".monwrap{display:flex;flex-direction:column;gap:20px}" in css
+   and "grid-column:2" not in css,
+   "K41b the whole monitor section is one full-width column at every width")
+# K42 (#35 first step): the captured faces can be rendered into a real styled
+# page, which is what makes a browser check possible at all.
+ok(os.path.isfile(os.path.join(ROOT, "tests", 
+   "render_monitor_sample.py"))
+   and os.path.isfile(os.path.join(ROOT, "docs", "monitor-sample.html")),
+   "K42a faces render into a real styled page - the route to a visual check")
+ok("ctxwrap" in js and "padding-bottom:34px" in css,
+   "K42b the ctx tile reserves its own room - the sparkline cannot paint over it")
+# T6 the context tile is one bar in four parts, and a part never invented.
+_cp = _ph.panel(js, "ctxParts", [_hbusy, True])[0]
+ok(_cp["cached"] == 3050 and _cp["read"] == 3050 and _cp["answer"] == 812,
+   "T6a the busy face splits the reported prompt into reuse / reading / answer")
+ok(_cp["cached"] + _cp["read"] + _cp["answer"] + _cp["free"] == _cp["ctx"],
+   "T6b the four parts are a partition of the window, not four separate readings")
+_cph = _ph.panel(js, "ctxParts", [_hsparse, True])[0]
+ok(_cph["cached"] == 0 and _cph["read"] == 0 and _cph["answer"] == 0,
+   "T6c an idle engine with no reported cache reads as no segments, not zeros-of-invention".replace("of-invention","of-invention"))
+_ctxm = _ph.panel(js, "ctxTile", [_hbusy, True])[0] or ""
+ok(_ctxm.count('class="pbar seg"') == 1 and "前缀复用" in _ctxm and "余量" in _ctxm,   "T6d one segmented bar, a legend naming each part in the current language")
+ok("cache" not in _ctxm.lower().replace("prefix reuse",""),
+   "T6e the first segment is never called a cache in either tongue")
+
+for _pn in sorted(_pb):
+    _b = _pb[_pn]
+    if not _b:
+        continue
+    _bad = []
+    for _ln in _b.splitlines():
+        _t = _ln.strip()
+        if _t.startswith("//"):
+            continue
+        _mk = re.sub(r'(?:\btt|\bt)\("[^"]*","[^"]*"\)', "TT()", _t)
+        for _m2 in re.finditer(r'"([^"\n]*)"', _mk):
+            if not re.search(r"[\u4e00-\u9fff]", _m2.group(1)):
+                continue
+            if 'LANG==="zh"' in _t:
+                continue
+            _bad.append(_m2.group(1))
+    ok(not _bad, "P5b " + _pn + " keeps every Chinese literal inside a tt() pair: "
+       + str(_bad[:3]))
+
+# P7 the deliberate face changes, named instead of hidden — four slices have
+# changed the board on purpose: T3 added the anchor row (inside #mon), T6 re-drew
+# the context tile (inside #mon), T8 restated the parking-cache card (#mon-cbody).
+# Everything else, on every one of the eight faces, is byte-ident across the four
+# captured faces: pre-T3, post-T3 (anchor), post-T7 (= pre-T8) and live. The two
+# markup lines T6's four-segment bar replaced are spelled out below rather than
+# waved away, so a fourth face change trips P7 instead of sliding past it — and
+# P7 runs BEFORE the verdict, because a tripwire behind sys.exit is no tripwire.
+_p7a = os.path.join(ROOT, "tests", "fixtures", "monitor_face_anchor_golden.json")
+_p7b = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t8.json")
+_p7c = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t4.json")
+_p7d = os.path.join(ROOT, "tests", "fixtures", "monitor_face_pre_t5.json")
+ok(os.path.isfile(_p7a), "P7a the anchor-only golden is kept beside the live one")
+ok(os.path.isfile(_p7b), "P7b the pre-T8 golden is kept beside the live one")
+ok(os.path.isfile(_p7c), "P7c the pre-T4 golden is kept beside the live one")
+ok(os.path.isfile(_p7d), "P7d the pre-T5 golden is kept beside the live one")
+if os.path.isfile(_p7a) and os.path.isfile(_p7b) and os.path.isfile(_p7c) and os.path.isfile(_p7d):
+    _anch = json.load(io.open(_p7a, encoding="utf-8"))
+    _pre8 = json.load(io.open(_p7b, encoding="utf-8"))
+    _pre4 = json.load(io.open(_p7c, encoding="utf-8"))
+    _pre5 = json.load(io.open(_p7d, encoding="utf-8"))
+    # the lines T6 replaced, spelled out one by one: the one-bar ctx fill and the
+    # widths it carried (busy/off faces had a bar; the sparse face an empty one).
+    # The four-segment bar draws its own widths, so these exact lines are gone.
+    # T5 replaced the bare threshold/cap sub-lines with ones carrying the busy
+    # mean; those exact texts are named here, not waved away (whole-line form,
+    # since the split at "><" yields fragments).
+    # the retired band-group scaffolding: the row wrapper, the divider and the
+    # proportional group boxes no longer exist anywhere on the wall. This cut took the
+    # last of it: the model row stopped being a div.mrow holding a style="--c:2" box and
+    # became a band section whose two cards each carry their span in their own class.
+    _P7_GONE = ('div class="pbar"', 'div class="pbar none"',
+            '<path class="area" d="M0,32L0.0,9.8L50.0,9.2L100.0,8.6L100,32Z">',
+            '<path class="line" d="M0.0,9.8L50.0,9.2L100.0,8.6">',
+            '<path class="area" d="M0,32L0.0,9.8L50.0,9.2L100.0,8.6L100,32Z">',
+            '<path class="line" d="M0.0,9.8L50.0,9.2L100.0,8.6">',
+                'span class="mdiv"', 'div class="mrow"',
+                'div class="mgrp" style="--c:1"', 'div class="mgrp" style="--c:2"',
+                'div class="mgrp" style="--c:3"', 'div class="mgrp" style="--c:5"',
+                'div class="sub">thresh 90°C</div',
+                'div class="sub">阈值 90°C</div',
+                'div class="sub">cap 350 W</div',
+                'div class="sub">上限 350 W</div',
+                'i style="width:2.6%"', 'i style="width:18.8%"')
+    # parking vocabulary the restatement may rephrase but must not drop (both
+    # tongues; a word the earlier cell never carried is skipped by the check)
+    _P7_WORDS = ("停放", "停放大小", "停放次", "接回次", "腾退", "拒收",
+                 "parked", "parked size", "parks", "restores", "evictions", "refused")
+    _p7bad = {}
+    for _k in sorted(_gold):
+        _g = _gold.get(_k) or {}
+        _a = _anch.get(_k) or {}
+        _t = _pre8.get(_k) or {}
+        _p3 = _pre.get(_k) or {}
+        for _eid in _faces.COMPARED:
+            _now = _g.get(_eid) or ""
+            _anc = _a.get(_eid) or ""
+            _t8x = _t.get(_eid) or ""
+            _p3x = _p3.get(_eid) or ""
+            if _eid == "mon-cbody":
+                # T8's declared cell. It moved exactly where the engine carries
+                # numbers, and it did NOT touch a degraded one-liner face (the
+                # two quiet lines are unchanged copy); it had not moved in
+                # T2..T7; and the parking words of the old cell still read.
+                _had_stats = 'class="qstats"' in _t8x
+                if (_now != _t8x) != _had_stats:
+                    _p7bad[_k + "/" + _eid] = ("the parking-cache restatement did not land"
+                                               if _had_stats else
+                                               "restatement touched a face with no engine numbers")
+                if _anc != _t8x:
+                    _p7bad[_k + "/" + _eid] = "this cell also moved outside T8"
+                for _w in _P7_WORDS:
+                    if _w in _t8x and _w not in _now:
+                        _p7bad[_k + "/" + _eid] = "parking word lost: " + _w
+                continue
+            if _eid in ("mon-tb", "mon-hint", "mon-speed"):
+                # T4 declared cells: the run window (the newest dozen, the
+                # toggle, the derived spans). mon-speed is new with T4, so only
+                # table and hint have a pre-T4 face to be unchanged against.
+                if _eid != "mon-speed":
+                    _t4 = _pre4.get(_eid) or ""
+                    if _t4 and _t4 != _t8x:
+                        _p7bad[_k + "/" + _eid] = "this cell moved between T8 and T4"
+                    if _t4 and _t4 == _now and "44" in _t4:
+                        _p7bad[_k + "/" + _eid] = "the run window change did not land"
+                else:
+                    if _now and ("样本" not in _now and "samples" not in _now):
+                        _p7bad[_k + "/" + _eid] = "the span card did not ship its own id"
+                if _t8x and _eid != "mon-speed" and _t8x != _anc and _eid in ("mon-tb", "mon-hint"):
+                    _p7bad[_k + "/" + _eid] = "this cell moved before T4 too"
+                continue
+            if _eid != "mon":
+                # mon-chip is the "updated Ns ago" chip: it speaks the wall clock, so
+                # it is compared nowhere in this chain (P1/P4 pin its shape instead).
+                if _eid == "mon-chip":
+                    continue
+                # an id an older era never wrote cannot be compared: that stage is
+                # guarded by its own pins (P4/_pn_eq), never by a hole here.
+                if not (_eid in _anch and _eid in _pre8 and _eid in _pre):
+                    continue
+                if _now != _anc or _now != _t8x or _now != _p3x:
+                    _p7bad[_k + "/" + _eid] = "moved outside the three declared faces"
+                continue
+            # opening-tag containment: every structural tag the older capture
+            # carried must still be there, unless the changed-line list names it.
+            for _ln in set(re.findall(r"<[/!a-zA-Z][^>]*>?", _anc)):
+                # path geometry is not structure: the spark shapes are pinned by
+                # the exact-face pins (P1/P4), and a tile that changes band changes
+                # its sampled polyline legitimately.
+                if _ln.startswith("<path"): continue
+                if " " in _ln and _ln not in _now and not any(_g in _ln for _g in _P7_GONE):
+                    _p7bad[_k + "/mon"] = "anchor row tag lost: " + _ln[:80]
+                    break
+            for _ln in set(re.findall(r"<[/!a-zA-Z][^>]*>?", _p3x)):
+                if _ln.startswith("<path"): continue
+                if " " in _ln and _ln not in _now and not any(_g in _ln for _g in _P7_GONE):
+                    _p7bad[_k + "/mon"] = "pre-anchor tag lost: " + _ln[:80]
+                    break
+            _p5 = _pre5.get(_eid) or ""
+            # the chain is: pre-T3 -> anchor (T3) -> pre-T8 (T6) -> pre-T4 (T8)
+            # -> pre-T5 (T4) -> live (T5). Each capture came from its own commit,
+            # so #mon must be unchanged from pre-T5 through T4 and only the busy
+            # means may move it now.
+            # an id the older capture never had cannot be compared
+            if _eid in _pre8 and _p5 != _t8x:
+                _p7bad[_k + "/mon"] = "the tiles moved before T5, not by it"
+            if _p5 == _now:
+                _p7bad[_k + "/mon"] = "the busy-run average did not land on the tiles"
+    ok(not _p7bad, "P7 only the anchor row, the context tile, the parking-cache card, the run window, the busy means"
+       + " moved; every other board line is byte-ident to the three earlier goldens"
+       + (" :: " + str(list(_p7bad.items())[:2]) if _p7bad else ""))
 
 sys.exit(0 if not F else 1)

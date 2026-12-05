@@ -77,9 +77,10 @@
 <p id="msg"></p>
 
 <h2 class="sec" id="sec-monitor">Monitor<em data-i18n="sec.monitor">引擎实况 · 与原版同字段</em></h2>
-<div class="monstate" id="mon-bar" style="--ac:var(--q)">
+<div class="monwrap"><div class="monstate" id="mon-bar" style="--ac:var(--q)">
   <span id="mon-chip">—</span><span id="mon-who"></span><span id="mon-detail"></span>
   <span id="mon-prog"><i></i></span>
+  <button class="cbtn" id="mon-showall" data-i18n="mon.showall" style="display:none">显示全部</button>
   <button class="cbtn" id="mon-keycta" data-i18n="mon.keycta" style="display:none">填 API key</button>
 </div>
 <div id="mon-health" data-i18n-title="mon.h.tit" title="一眼判词：GPU 温度 ≥90°C、内存水位 ≥95%、功耗达上限的 95%，或指标断流——任一失守，徽章变色"></div>
@@ -93,7 +94,7 @@
   </tr></thead><tbody id="mon-tb"></tbody></table>
 </div>
 <p id="mon-hint"></p>
-<div id="mcp-card" class="mcard"><div class="lab"><span data-i18n="mcp.band" data-i18n-title="mcp.tit">MCP 服务器</span></div><div id="mcp-body"></div></div>
+</div><div id="mcp-card" class="mcard"><div class="lab"><span data-i18n="mcp.band" data-i18n-title="mcp.tit">MCP 服务器</span></div><div id="mcp-body"></div></div>
 
 <div id="train-src" style="display:none"><div id="train-form">
 <details class="drw" id="sect-sampling" open><summary><span data-i18n="set.samp">采样默认值</span> <span class="tag" data-i18n="set.samptag">LIVE · 即时生效</span></summary>

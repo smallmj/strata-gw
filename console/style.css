@@ -398,23 +398,30 @@ html[data-theme=light] .acts .load{color:#fff}
 #mon-who{font-size:.72rem;color:var(--dim);letter-spacing:.05em;flex:none;max-width:30ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mon-prog{flex:0 1 200px;min-width:120px;height:6px;border-radius:4px;background:rgba(148,163,184,.16);overflow:hidden;align-self:center}
 #mon-prog i{display:block;height:100%;width:0;border-radius:4px;background:var(--ac);transition:width .5s}
-#mon{display:flex;flex-direction:column;gap:16px}
-.mrow{display:flex;align-items:stretch;gap:14px}
-.mgrp{flex:var(--c) 1 0;display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:13px;min-width:0}
-.mdiv{width:1px;flex:none;background:var(--line)}
-.mband{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:4px 0 -3px;
-  font-size:.62rem;letter-spacing:.26em;color:var(--dim);font-weight:600}
-.mband::after{content:"";flex:1;height:1px;background:var(--line)}
+#mon{display:flex;flex-direction:column;gap:20px}
+.monwrap{display:flex;flex-direction:column;gap:20px}
+.mgrp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;min-width:0}
+.mgrp .tile.span2{grid-column:span 2}
+.mgrp+.mgrp{margin-top:16px}
+.gpusub{display:flex;flex-wrap:wrap;gap:10px;margin:-6px 0 2px}
+.gpucard{display:flex;gap:8px;align-items:baseline;font-size:.72rem;color:var(--muted)}
+.gpucard .gi{color:var(--dim)}
+.mpcie{margin:-4px 0 0;font-size:.76rem}
+.mpcie.warn{color:var(--warn,var(--o))}
+.mband{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .tile{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--card);
-  backdrop-filter:blur(10px);padding:13px 15px 9px;overflow:hidden;transition:border-color .3s,transform .3s}
+  backdrop-filter:blur(10px);padding:9px 11px 6px;overflow:hidden;transition:border-color .3s,transform .3s}
 .tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--q) 40%,var(--line))}
 .tile .lab{font-size:.66rem;letter-spacing:.14em;color:var(--muted)}
-.tile .val{font-size:1.4rem;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;line-height:1.15;margin-top:3px}
+.tile .val{font-size:1.15rem;font-weight:700;font-family:var(--font-num);font-variant-numeric:tabular-nums;line-height:1.15;margin-top:3px}
 .tile .val small{font-size:.68rem;font-weight:500;color:var(--muted);margin-left:3px}
 .tile{display:flex;flex-direction:column}
 .tile .sub{font-size:.68rem;color:var(--muted);min-height:1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tile svg{width:100%;height:34px;margin-top:auto;padding-top:8px;color:var(--ac,var(--q))}
+.tile svg{width:100%;height:30px;margin-top:auto;padding-top:7px;color:var(--ac,var(--q))}
 .tile .pbar{margin-top:auto}
+/* the context gauge spans a full row: the bar reads long, the legend keeps to it */
+.tile.ctxwrap .pbar{height:10px;width:100%}
+.tile.ctxwrap .ctx-leg{margin-top:8px}
 .tile .area{fill:currentColor;opacity:.12}
 .tile .line{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .tile.alt{--ac:var(--s)}
@@ -427,6 +434,18 @@ html[data-theme=light] .acts .load{color:#fff}
 .pbar.ram i{background:var(--read)}
 .pbar.ram.hot i{background:var(--err)}
 .pbar.warm i{background:var(--s)}
+/* the context tile's segments: one bar, four parts, legend under it */
+.pbar.seg i{position:absolute;top:0;bottom:0;left:auto;width:0;transition:width .6s}
+.pbar.seg i.reuse{background:var(--s);left:0}
+.pbar.seg i.rd{background:var(--read)}
+.pbar.seg i.an{background:var(--q)}
+.ctx-leg{display:flex;flex-flow:row wrap;align-items:center;gap:2px 10px;margin-top:6px;font-size:.56rem;color:var(--muted)}
+.ctx-leg .cl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.ctx-leg .cl.now{color:var(--fg);font-weight:600}
+.ctx-leg .k{width:7px;height:7px;border-radius:2px;background:var(--na)}
+.ctx-leg .k.reuse{background:var(--s)}.ctx-leg .k.rd{background:var(--read)}.ctx-leg .k.an{background:var(--q)}
+.ctx-leg em{font-style:normal;font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.tile.ctxwrap{padding-bottom:34px}
 #mon-strip{margin:14px 2px 0;font-size:.75rem;color:var(--muted);line-height:1.7;min-height:3.4em}
 #mon-strip b{color:var(--fg);font-weight:600;font-family:var(--font-num);font-variant-numeric:tabular-nums}
 .reqwrap{border:1px solid var(--line);border-radius:16px;background:var(--card);backdrop-filter:blur(10px);
@@ -463,7 +482,8 @@ html[data-theme=light] .acts .load{color:#fff}
   font-size:.62rem;letter-spacing:.26em;color:var(--dim);font-weight:600}
 .mcard .lab::after{content:"";flex:1;height:1px;background:var(--line)}
 /* stat pair: label above a mono number, mirrors .tile .lab/.val but compact */
-.stat{display:inline-flex;flex-direction:column;gap:2px;min-width:74px}
+.stat{display:inline-flex;flex-direction:column;gap:2px;min-width:74px;min-width:0;overflow:hidden}
+.stat b{overflow-wrap:anywhere}
 .stat .k{font-size:.62rem;letter-spacing:.1em;color:var(--muted);white-space:nowrap}
 .stat b{font:700 1.05rem/1.2 var(--font-num);font-variant-numeric:tabular-nums;color:var(--fg)}
 .stat .s{font-size:.64rem;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -851,9 +871,7 @@ html[data-theme=light] .dg-row .cbtn.primary{color:#fff}
 @media (max-width:760px){
   #ctlbar{flex-wrap:wrap;gap:8px}
   #gpubtns{border-left:0;padding-left:0;margin-left:0}
-  .mrow{flex-wrap:wrap}
-  .mdiv{display:none}
-  .mgrp{flex:1 1 100%;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .mgrp{grid-template-columns:repeat(2,minmax(0,1fr))}
   .card{grid-template-columns:minmax(0,1fr);min-height:0;padding:16px 16px 14px;gap:14px}
   .acts{flex-wrap:wrap;height:auto;padding-top:12px}
   .acts button,.acts .statechip{height:36px}
