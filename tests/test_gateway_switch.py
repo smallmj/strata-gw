@@ -1089,6 +1089,48 @@ try:
     ok(s == 404,
        "T28d poking a model that was never enlisted: a clean 404, not a guess")
 
+    # ---- T37: the clock prefers the engine's OWN anchor (v0.2.16 capability
+    # alignment). /v1/status activity.last_request_at counts vision turns, /load
+    # and engine-side pokes the gateway never forwards; the gateway's last_fwd
+    # under-reports those, so the console showed an earlier clock-out than the
+    # engine keeps. The row now carries vision_mode too (none / resident /
+    # on-demand) - a two-state 有/无 lies about an elastic encoder.
+    row = next(b for b in json.loads(req("GET", "/router/backends")[1])["backends"]
+               if b["model"] == "aaa-qwen")
+    ok("vision_mode" in row,
+       "T37a every backend row names its vision_mode (three-state, not 有/无)")
+    ok(row["vision_mode"] in ("none", "resident", "on-demand"),
+       "T37b vision_mode is one of the three honest answers")
+    # the engine's anchor is refreshed by chat; the countdown computed from it
+    # must still tick down and rewind just like the last_fwd fallback (T28 proves
+    # the clock's behaviour; this proves the SOURCE is the engine's, via the stub's
+    # /v1/status, which the gateway now reads). Give the stub a real anchor:
+    req("POST", "/v1/chat/completions",
+        {"model": "aaa-qwen", "messages": [{"role": "user", "content": "hi"}]})
+    time.sleep(3.2)                                     # outlive the RESIDENT_TTL_S cache
+    r1 = next(b for b in json.loads(req("GET", "/router/backends")[1])["backends"]
+              if b["model"] == "aaa-qwen")["off_in_s"]
+    time.sleep(3.0)
+    r2 = next(b for b in json.loads(req("GET", "/router/backends")[1])["backends"]
+              if b["model"] == "aaa-qwen")["off_in_s"]
+    ok(r1 is not None and r2 is not None and r2 < r1,
+       "T37c the countdown still ticks when sourced from the engine's own anchor")
+
+    # ---- T38: control calls carry a JSON type so Strata's _own_page accepts them
+    # (a body-less 415 is the failure this guards). The stub mirrors the refusal.
+    s, h = req("POST", "/load", {"model": "aaa-qwen"})
+    ok(s == 200, "T38a POST /load is forwarded with a JSON content-type Strata accepts")
+
+    # ---- T39: /router/info mirrors the three-state too, and reads it OFFLINE
+    # (straight from the config file) - a backend that is DOWN still tells the
+    # truth about whether it can read pictures.
+    s, h = req("GET", "/router/info")
+    info_models = (json.loads(h).get("models") or {})
+    ok(all("vision_mode" in m for m in info_models.values()),
+       "T39a every /router/info model carries vision_mode (kept under an outage too)")
+    ok(all(m.get("vision_mode") in ("none", "resident", "on-demand") for m in info_models.values()),
+       "T39b /router/info vision_mode is one of the three honest answers")
+
     # ---- T29: the event river starts with a source marker ----
     s, h = req("GET", "/router/events")
     kinds = [e.get("kind") for e in json.loads(h)["events"]]

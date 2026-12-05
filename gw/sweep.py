@@ -348,3 +348,60 @@ def sweep_orphans() -> list[tuple[int, str, str]]:
     _kill(plan)
     events.revent("gpu", f"load sweep reaped {len(plan)} orphaned strata process(es) holding VRAM")
     return plan
+
+
+# an image-encoder process by name (strata-vision.exe, strata-vision-hip.exe)
+VISION_EXE = re.compile(r"^strata-vision[a-z0-9_-]*\.exe$", re.I)
+
+
+def plan_stray_encoders(rows: list[dict], me: set[int],
+                        server_py: str | None = None) -> list[tuple[int, str, str]]:
+    """Image encoders that no live engine needs, for the case plan_orphans cannot
+    reach: an ELASTIC reader stops on its own after elastic_idle_s, so one still
+    running with a live wrapper parent is normally mid-picture and must be left
+    alone. Only a proven stray qualifies - and only the caller knows the card is
+    short (see reclaim_stray_vision). We keep this plan conservative by refusing
+    any encoder whose own parent is not a live serve wrapper of OUR engine home;
+    the caller further requires that NO model of this home is resident. Returns
+    (pid, name, why) in the sweep plan shape."""
+    sp = norm(server_py) if server_py is not None else norm(config.server_py())
+    live = {r["pid"]: r for r in rows}
+    plan: list[tuple[int, str, str]] = []
+    for r in rows:
+        pid = r["pid"]
+        if pid in me or not VISION_EXE.match(r["name"] or ""):
+            continue
+        parent = live.get(r["ppid"])
+        # the parent must be a python serve wrapper of our engine home. A vision
+        # process whose parent is already gone is an orphan (plan_orphans' job),
+        # not ours - do not double-claim it here.
+        if parent is None:
+            continue
+        if not PYNAME.match(parent["name"] or ""):
+            continue
+        if not (sp and sp in norm(parent["cmdline"] or "")):
+            continue
+        plan.append((pid, r["name"], "stray-encoder"))
+    return plan
+
+
+def reclaim_stray_vision(none_resident: bool) -> list[tuple[int, str, str]]:
+    """Give the card back when an elastic encoder has wedged: called from the load
+    path ONLY after the orphan sweep AND the external holder both failed to free
+    enough VRAM. `none_resident` is the caller's verified fact that no model of
+    this engine home is loaded - the one condition under which an encoder cannot
+    be serving anyone. Still guarded by enabled(): a twin gateway sharing these
+    engines sets STRATA_SWEEP=0 and is never touched."""
+    if os.name != "nt" or not enabled() or not none_resident:
+        return []
+    rows = _enumerate()
+    if not rows:
+        return []
+    plan = plan_stray_encoders(rows, {os.getpid()})
+    if not plan:
+        return []
+    _report(plan, "stray vision encoder reaped for the card")
+    _kill(plan)
+    events.revent("gpu", f"reaped {len(plan)} stray vision encoder(s) holding VRAM after the "
+                         f"orphan sweep and the external holder both came up short")
+    return plan

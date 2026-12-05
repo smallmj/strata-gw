@@ -217,4 +217,30 @@ ok(plan14.get(961) == "engine", "SW14b the engine binary under terminal/engine i
 ok(plan14.get(962) == "router", "SW14c a router launched from the terminal/ venv is still a router")
 ok("terminal" in cmd_src, "SW14d the shipped launcher looks for the venv under terminal/ first (v0.2.16)")
 
+# ---- SW15: an elastic vision encoder that wedged keeps its VRAM with a LIVE
+# parent, so plan_orphans (dead-parent only) cannot reach it. reclaim_stray_vision
+# reaps it - but ONLY when the caller has proven no model of this home is resident,
+# and only an encoder whose parent is a live serve wrapper of OUR engine home.
+_VP = _SP16
+rows15 = [
+    R(970, 902, "python.exe", _PY16 + " " + _VP + " --engine strata --config D:\\Strata\\terminal\\strata-a.json --port 18081"),
+    R(971, 970, "strata-vision.exe", "D:\\Strata\\terminal\\engine\\strata-vision.exe --mmproj ..."),   # stray: live wrapper, no engine
+    R(972, 981, "strata-vision.exe", "D:\\Strata\\terminal\\engine\\strata-vision.exe --mmproj ..."),   # orphan: parent gone
+    R(973, 902, "python.exe", "D:\\CanvasGen\\.venv\\Scripts\\python.exe main.py --listen"),            # foreign, not ours
+    R(974, 973, "strata-vision.exe", "D:\\CanvasGen\\strata-vision.exe ..."),                          # foreign parent
+]
+stray15 = {pid for pid, _n, _w in sweep.plan_stray_encoders(rows15, me=set(), server_py=_VP)}
+ok(971 in stray15, "SW15a an encoder under a live wrapper of OUR home is the only stray we claim")
+ok(972 not in stray15, "SW15b an encoder whose parent is already gone belongs to plan_orphans, not here")
+ok(973 not in stray15 and 974 not in stray15, "SW15c an encoder under a foreign program's wrapper is never touched")
+ok(all(_w == "stray-encoder" for _p, _n, _w in sweep.plan_stray_encoders(rows15, me=set(), server_py=_VP)),
+   "SW15d every claimed row is labelled stray-encoder (readable in the event river)")
+
+# the gate: no proof that no model is resident -> not one process touched
+ok(sweep.reclaim_stray_vision(False) == [],
+   "SW15e no reap happens until the caller proves no model of this home is resident")
+_rs = open(os.path.join(REPO, "gw", "sweep.py"), encoding="utf-8").read()
+ok("reclaim_stray_vision" in _rs and "plan_stray_encoders" in _rs,
+   "SW15f the stray-encoder reaper is a named, testable function (not inlined into the route)")
+
 print("ALL PASS")

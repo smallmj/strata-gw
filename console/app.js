@@ -41,6 +41,16 @@ function accentFor(n){var m=cardMeta(n),a=(m&&m.accent)||"";
   if(/^#[0-9a-fA-F]{3,8}$/.test(a))return a;
   return "var(--q)";}
 function backendOf(n){for(var i=0;i<modelsList.length;i++){if(modelsList[i].model===n)return modelsList[i]}return null;}
+// Three honest answers, not a 有/无 flip: an elastic encoder (on-demand) starts
+// with the first picture and stops after elastic_idle_s, so calling it "有"
+// would claim it always holds VRAM. Fall back to the engine's boolean (info.images)
+// only when the row carries no vision_mode (an older gateway behind this page).
+function visionTxt(mode,images){
+  if(mode==="on-demand")return tt("按需","on demand");
+  if(mode==="resident")return tt("常驻","resident");
+  if(mode==="none")return tt("无","none");
+  return images!=null?(images?tt("有","yes"):tt("无","no")):tt("—","–");
+}
 function cardNameList(){var names=modelsList.map(function(b){return b.model});
   Object.keys(CARDS).forEach(function(k){if(k.charAt(0)!=="_"&&names.indexOf(k)<0)names.push(k)});
   return names;}
@@ -978,7 +988,7 @@ function updateLive(card,name){
   row(tt("思考等级","reasoning"),cfg.reasoning_effort!=null?cfg.reasoning_effort:tt("default","default"));
   var smp=cfg.sampling||{};
   row(tt("采样默认","sampling"),(smp.temperature!=null||smp.top_p!=null||smp.top_k!=null)?[smp.temperature!=null?("t "+smp.temperature):null,smp.top_p!=null?("p "+smp.top_p):null,smp.top_k!=null?("k "+smp.top_k):null].filter(Boolean).join(" · "):DASH);
-  row(tt("图像输入","vision"),info.images!=null?(info.images?tt("有","yes"):tt("无","no")):DASH);
+  row(tt("图像输入","vision"),visionTxt(b&&b.vision_mode,info.images));
   rows.push('<div class="srow"><dt>'+esc(tt("显存占用","VRAM"))+'</dt><dd>'+
     (hw&&hw.gpu_mem_used!=null?gbf(hw.gpu_mem_used,1)+" / "+gbf(hw.gpu_mem_total,0)+" GB":(name===selName?esc(DASH):dashLive()))+'</dd></div>');
   var h=rows.join("");
@@ -2020,7 +2030,7 @@ function loadInfo(){
     var ms=d.models||{};
     Object.keys(ms).forEach(function(n){
       var m=ms[n];
-      rows.push([cardNick(n),m.alive?(tt("上下文 ","ctx ")+Math.round((m.max_context||0)/1024)+"K · vision "+(m.images?tt("有","yes"):tt("无","no"))+(m.loaded?tt(" · 在位"," · live"):tt(" · 待命"," · standby"))):tt("后端离线","backend offline")]);
+      rows.push([cardNick(n),m.alive?(tt("上下文 ","ctx ")+Math.round((m.max_context||0)/1024)+"K · vision "+visionTxt(backendOf(n)&&backendOf(n).vision_mode,m.images)+(m.loaded?tt(" · 在位"," · live"):tt(" · 待命"," · standby"))):tt("后端离线","backend offline")]);
     });
     rows.push([tt("让卡水位","yield floor"),(d.gpu_free_target_mib==null?tt("自动","auto"):d.gpu_free_target_mib+" MiB")]);
     document.getElementById("eng-kv").innerHTML=rows.map(function(r){

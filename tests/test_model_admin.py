@@ -791,4 +791,26 @@ _b26.clear_busy("t28-ghost")
 
 # ---- T29: recruit history wears its own timestamp, live replay stays clean ----
 
+# ---- T40: vision_mode reads the truth from the config FILE, three states ----
+import tempfile as _tf40
+from gw import backends as _b40
+_d40 = _tf40.mkdtemp(prefix="gw-vm40-")
+
+
+def _vmk40(name, cfg):
+    p = os.path.join(_d40, f"strata-{name}.json")
+    with open(p, "w") as f:
+        json.dump(cfg, f)
+    return _b40.Backend(p, cfg, 18099).vision_mode()
+
+
+ok(_vmk40("a", {"model_name": "a", "args": []}) == "none",
+   "T40a no vision section -> 'none'")
+ok(_vmk40("b", {"model_name": "b", "vision": {"exe": "x", "mmproj": "y"}}) == "resident",
+   "T40b a plain vision section -> 'resident' (encoder lives with the engine)")
+ok(_vmk40("c", {"model_name": "c", "vision": {"exe": "x", "elastic": True}}) == "on-demand",
+   "T40c vision.elastic true -> 'on-demand' (encoder starts per picture, stops when idle)")
+ok(_b40.Backend(os.path.join(_d40, "missing.json"), {}, 18099).vision_mode() == "none",
+   "T40d an unreadable config -> 'none', never a crash")
+
 print("ALL PASS")
