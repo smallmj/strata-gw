@@ -114,6 +114,22 @@ _QUANT_TIER_RE = re.compile(r"^(?:IQ|Q)\d+(?:_[A-Za-z0-9]+)*$")
 _QUANT_SPLIT_RE = re.compile(r"-\d{4,6}-of-\d{4,6}$")
 
 
+def _vision_fact(arg, cfg):
+    """Whether the config declares a picture reader, in the gateway's own
+    vocabulary (same values as Backend.vision_mode): "resident", "on-demand"
+    or "none".  Shape engines (NemoChonk, Qwen4) put the reader on the command
+    line as --vision PATH (plus --vision-mode cpu|gpu) instead of a "vision"
+    object, so the card would otherwise claim no image input while the engine
+    can read pictures."""
+    if arg("--vision"):
+        mode = (arg("--vision-mode") or "").lower()
+        return "on-demand" if mode == "elastic" else "resident"
+    vis = cfg.get("vision")
+    if isinstance(vis, dict):
+        return "on-demand" if vis.get("elastic") is True else "resident"
+    return "none"
+
+
 def _quant_from_gguf(arg, cfg):
     """Method+tier from the GGUF filenames in the config, or None."""
     cands = [v for v in (arg(f) for f in ("--native", "--native-dense-gguf", "--ple-gguf")) if v]
@@ -185,7 +201,24 @@ class Backend:
             tail = self.name.rsplit("-", 1)[-1]
             if any(ch.isdigit() for ch in tail):      # tier-ish suffix only
                 quant = tail or None
+        if not quant:
+            # Shape engines (NemoChonk) name their pack <Model>.strata with no
+            # tier token in it; the launcher's own shape_title (or the model
+            # path's file name) carries the build: ...-Compact / -Balanced /
+            # -Ultra.  Report that build word as the quant fact.
+            src = str(arg("--model") or cfg.get("shape_title") or "")
+            stem = src.replace("\\", "/").rsplit("/", 1)[-1]
+            for suf in (".strata", ".gguf"):
+                if stem.lower().endswith(suf):
+                    stem = stem[: -len(suf)]
+            toks = [t for t in stem.replace("_", "-").split("-") if t]
+            if toks and toks[-1].lower() in ("compact", "balanced", "ultra", "lite", "full", "nano", "mini"):
+                quant = toks[-1]
         mc = arg("--max-context")
+        if not mc:
+            # NemoChonk's launcher writes its context as --ctx (not
+            # --max-context); the engine reports the same number at READY.
+            mc = arg("--ctx")
         rope = arg("--rope-scaling")
         rope_scale = arg("--rope-scale")
         if rope and rope_scale:
@@ -203,16 +236,27 @@ class Backend:
                             and str(cfg.get(k + "_mode") or "auto").lower() != "off":
                         drafting = "mtp"
                         break
+        # NemoChonk: --dmtp5 names its draft shard (the DMTP-5 layer); the
+        # launcher writes drafting "off" because --mtp is not the flag it uses.
+        if (not drafting or drafting == "off") and arg("--dmtp5") and cfg.get("mtp") is not False:
+            drafting = "dmtp5"
+        kv = arg("--kv")
+        if not kv:
+            # NemoChonk takes its KV quantisation from the environment
+            # (NCX_KV_TYPE=q8_0), never from the command line.
+            envd = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+            kv = envd.get("NCX_KV_TYPE") or None
         facts = {
             "quant": quant,
             "max_context": int(mc) if mc and mc.isdigit() else None,
-            "kv": arg("--kv"),
+            "kv": kv,
             "rope": rope,
             "drafting": drafting,
             "spec": arg("--spec"),
             "idle_unload_s": cfg.get("idle_unload_s"),
             "reasoning_effort": cfg.get("reasoning_effort"),
             "sampling": cfg.get("sampling") or {},
+            "vision": _vision_fact(arg, cfg),
         }
         # ux v8: keep the SAME key set for every model — missing entries stay
         # as None so the console renders one fixed row schema, never
@@ -286,6 +330,14 @@ class Backend:
                 cfg = json.load(f)
         except (OSError, ValueError):
             return "none"
+        if isinstance(cfg, dict):
+            args = [str(x) for x in (cfg.get("args") or [])]
+            if "--vision" in args:
+                mode = ""
+                if "--vision-mode" in args:
+                    i = args.index("--vision-mode")
+                    mode = args[i + 1].lower() if i + 1 < len(args) else ""
+                return "on-demand" if mode == "elastic" else "resident"
         vis = cfg.get("vision") if isinstance(cfg, dict) else None
         if not isinstance(vis, dict):
             return "none"
@@ -814,11 +866,22 @@ def router_info() -> dict:
         try:
             with config.OPENER.open(b.base + "/health", timeout=5) as r:
                 d = json.loads(r.read().decode("utf-8", "replace"))
-            models[b.name] = {"alive": True, "max_context": d.get("max_context"),
+            facts = b.cfg_facts()
+            # The engine's /health is authoritative once it is up; before a lazy
+            # engine has loaded, control <= 0.1.87 answers max_context 4096 for a
+            # NemoChonk start (its ctx_flag list lacks --ctx) - fall back to the
+            # config's own figure so the card never shows a false 4K.
+            mc = d.get("max_context")
+            if not mc:
+                mc = facts.get("max_context")
+            elif d.get("loaded") is False and isinstance(facts.get("max_context"), int) \
+                    and facts["max_context"] > mc:
+                mc = facts["max_context"]
+            models[b.name] = {"alive": True, "max_context": mc,
                               "images": d.get("images"), "loaded": d.get("loaded"),
                               "vision_mode": b.vision_mode(),
                               "image_generation": d.get("image_generation"),
-                              "cfg": b.cfg_facts()}
+                              "cfg": facts}
         except (HTTPError, URLError, OSError, ValueError):
             models[b.name] = {"alive": False, "cfg": b.cfg_facts(),
                               "vision_mode": b.vision_mode()}

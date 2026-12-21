@@ -1,93 +1,99 @@
 {
- "qwen3.8-flash-next-iq3_s": {
-  "accent": "q",
-  "nick": {
-   "zh": "qwen 酱",
-   "en": "Qwen-chan"
+  "_hero": {
+    "chips": {
+      "zh": [],
+      "en": []
+    }
   },
-  "who": {
-   "zh": "银灰长直 · 清冷图书管理员",
-   "en": "silver-haired librarian, cool and precise"
+  "_pet": {
+    "art": "router/assets/pet.png"
   },
-  "sub": {
-   "zh": "官方原版权重",
-   "en": "official original weights"
+  "qwen4-35b-a3b-ud-q4_k_xl": {
+    "accent": "#8f7bff",
+    "nick": {
+      "zh": "qwen4 酱",
+      "en": "qwen4 酱"
+    },
+    "who": {
+      "zh": "深紫高马尾 · 星图解读官",
+      "en": "violet ponytail · star-chart analyst"
+    },
+    "sub": {
+      "zh": "UD 量化变体",
+      "en": "UD-quantized variant"
+    },
+    "art": "router/uploads/canvas-image-zkzyrwxhk3u8vvwhhofwz.png",
+    "tags": {
+      "zh": [
+        "全才特工",
+        "多语通译",
+        "长卷宗细读",
+        "代码破译",
+        "情报有时限"
+      ],
+      "en": [
+        "utility operative",
+        "multilingual liaison",
+        "long-file reading",
+        "code decryption",
+        "intel has a cutoff"
+      ]
+    },
+    "specs": {
+      "zh": [],
+      "en": []
+    },
+    "style": {
+      "zh": "全才型人设：多语言、长文本与代码多面手——情报有时限，推理求复核。",
+      "en": "The utility take: multilingual, long-context and coding all-rounder — intel has a cutoff; complex math wants a second pass."
+    },
+    "lore": {
+      "zh": "「星星的名字每种语言都不同。图案是同一批。」档案编号 Q-03，全才特工 · 星图解读官。多语通译、长卷宗细读、代码破译，都通。注记：时事她不知道；长卷宗细节和复杂数学，最好复核。裙摆绣着04-A30——出厂编号。",
+      "en": "\"The stars wear different names in every language. The patterns are the same.\" Dossier Q-03 · utility operative, star-chart analyst. Multilingual liaison, long-file reading, code decryption — she knows a great deal. Note: she does not know current events; long-file details and complex math are worth a second check. 04-A30 is stitched on her hem: factory number."
+    }
   },
-  "art": "router/assets/qwen-chan.png",
-  "tags": {
-   "zh": [
-    "官方原版",
-    "完整思考链",
-    "工具调用忠实",
-    "agent 主力"
-   ],
-   "en": [
-    "official",
-    "full CoT",
-    "faithful tool calls",
-    "agent workhorse"
-   ]
-  },
-  "specs": {
-   "zh": [],
-   "en": []
-  },
-  "style": {
-   "zh": "官方复刻人设：思考链完整、工具调用忠实——agent、编码与长文主力。",
-   "en": "The straight official take: complete chain-of-thought and faithful tool calling — the workhorse for agents, coding and long-form writing."
-  },
-  "lore": {
-   "zh": "档案编号 Q-01，常驻特工 · agent 主力。办案风格：文献检索一丝不苟，思考链全程留痕，交付从不夹带猜测。驻留协议：同一块卡上同一时刻只允许一位特工在位——我开工，别人就得下班。（示例档案：来自作者机器 —— 删掉这张卡，给你的特工写份新履历。）",
-   "en": "Dossier Q-01 · resident operative, the agency's agent workhorse. Method: forensic literature retrieval, chain-of-thought kept on the record end to end, deliverables never smuggle in guesses. Residency protocol: one operative per card at a time — when I clock in, everyone else clocks out.  (sample dossier from the author's machine — delete this card and write your operative's own history.)"
+  "nemochonk-compact": {
+    "accent": "#e0567c",
+    "nick": {
+      "zh": "chonk 酱",
+      "en": "chonk 酱"
+    },
+    "who": {
+      "zh": "樱粉双马尾 · 观星师",
+      "en": "sakura twin-tails · stargazer"
+    },
+    "sub": {
+      "zh": "Mistral 5 血统 · 95B/7B 混血",
+      "en": "Mistral 5 lineage · 95B/7B hybrid"
+    },
+    "tags": {
+      "zh": [
+        "95B 躯壳·7B 出手",
+        "百万上下文",
+        "热专家驻显存",
+        "看得见图",
+        "不懂就说"
+      ],
+      "en": [
+        "95B body, 7B active",
+        "1M context",
+        "hot experts in VRAM",
+        "sees pictures",
+        "admits what she doesn't know"
+      ]
+    },
+    "specs": {
+      "zh": [],
+      "en": []
+    },
+    "style": {
+      "zh": "混血巨人却步履轻：95B 总参只唤 6.7B，百万长卷一口气读完，还会看图。没把握就直说，不编。",
+      "en": "A hybrid giant with a light step: 95B total but only 6.7B active, reads a million-token scroll in one breath, and can look at pictures. When unsure she says so."
+    },
+    "lore": {
+      "zh": "档案编号 N-07，观星师 · 半身入梦的混血巨人。Mistral 5 血统，与 NVIDIA Nemotron 同盟共育；九十五亿级躯壳，出手只动七分之一。绝技：百万字长卷一次读完、九宫格里认出半粒像素、遇事不编瞎话。注记：Compact 档（3.2 位）比原版轻了一半。",
+      "en": "Dossier N-07 · stargazer, the half-dreaming hybrid giant. Mistral 5 lineage, raised with the NVIDIA Nemotron coalition; a ninety-five-billion body, but only a seventh steps out. Signature moves: one-pass reading of a million-token scroll, spotting a half-pixel in a nine-pane grid, never inventing when she does not know. Note: this is the Compact build (3.2 bits), half the size of her full body."
+    },
+    "art": "/router/uploads/nemochonk-compact-art.webp"
   }
- },
- "sc117-qwen3.8-flash-next-abliterated-iq3_s": {
-  "accent": "s",
-  "nick": {
-   "zh": "sc117 酱",
-   "en": "SC117-chan"
-  },
-  "who": {
-   "zh": "粉挑染 · 元气小恶魔",
-   "en": "pink-streaked sprite, chaotic energy"
-  },
-  "sub": {
-   "zh": "SC117 去拒绝变体",
-   "en": "SC117 refusal-free variant"
-  },
-  "art": "router/assets/sc117-chan.png",
-  "tags": {
-   "zh": [
-    "去拒绝",
-    "角色扮演",
-    "小说写作"
-   ],
-   "en": [
-    "refusal-free",
-    "roleplay",
-    "fiction writing"
-   ]
-  },
-  "specs": {
-   "zh": [],
-   "en": []
-  },
-  "style": {
-   "zh": "去拒绝变体人设：敏感剧情、角色扮演不说教不拒答——创作首选。",
-   "en": "The refusal-free take: sensitive storylines and roleplay without lectures or rejections — first pick for creative writing."
-  },
-  "lore": {
-   "zh": "档案编号 S-02，影子特工 · 无禁区的任务区。擅长角色扮演、文学检索等深入敌后的差事，交付质量与 Q-01 同级。换装协议：与 Q-01 互斥——她下班，我方冷启动潜入。",
-   "en": "Dossier S-02 · shadow operative, no-go zones not on my map. Deep-cover work: roleplay, literary retrieval — deliverables rated on par with Q-01. Swap protocol: exclusive with Q-01 — she clocks out, I cold-insert."
-  }
- },
- "_hero": {
-  "chips": {
-   "zh": [],
-   "en": []
-  }
- },
- "_pet": {
-  "art": "router/assets/pet.png"
- }
 }
