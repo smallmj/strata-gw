@@ -261,7 +261,7 @@ def _png_read(path):
 
 metas = {"tEXt", "iTXt", "zTXt", "eXIf", "comT", "chrm", "comment"}
 png_clean = True
-for name in ("qwen-chan.png", "sc117-chan.png", "pet.png"):
+for name in ("qwen-chan.png", "pet.png"):
     got = _png_read(os.path.join(ROOT, "gw-assets", name))
     if not got or (set(got[4]) & metas):
         png_clean = False

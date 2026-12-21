@@ -44,6 +44,16 @@ def main() -> None:
         print(f"[router] no strata-*.json found in {backends.scan_dirs()} - console "
               "will guide the first recruit (控制台将引导招募第一位特工)", flush=True)
 
+    # one-key policy at boot: two engines imported with different --api-key values
+    # make _models_all answer 401 for EVERY key (it forwards the client's header and
+    # returns the first 401, backends sorted by name). Unify before spawning.
+    try:
+        from . import setup_wizard
+        setup_wizard.unify_keys()
+        backends.rescan()
+    except Exception as e:                      # never block a boot on this
+        print(f"[router] one-key policy skipped: {e}", flush=True)
+
     def on_close(signum, frame):                # the console window's X button
         cleanup()
         os._exit(0)

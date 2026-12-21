@@ -19,7 +19,16 @@ from urllib import request as urlrequest
 # terminal/engine/BUILD.json line. The rule that kept the engine half waiting
 # still holds - an engine stamp is only ever taken from that box's report, never
 # inferred from an upstream example or a screenshot.
-TESTED_UP_TO = {"engine": "0.1.72", "strata": "v0.2.24"}
+# Re-pin (2026-12-16) v0.2.24 -> v0.2.32, engine 0.1.72 -> 0.1.81: strata half on
+# a diff-free static scan of tag v0.2.32, engine half off the box's own report
+# after `strata update` (engine 0.1.81, commit fb649f5f43bb; Control 0.1.82).
+# --live --ssh win agreed on all faces before the commit.
+# Re-pin (2026-12-17) v0.2.32 -> v0.2.33, engine 0.1.81 -> 0.1.83: same evidence
+# shape - diff-free static scan of tag v0.2.33 (--upstream, all faces OK) and the
+# box's own report after `strata update` (main engine AND the secondary shape engine
+# 0.1.83, commit 158d71b461b2; Control 0.1.83; tree v0.2.33 4f07a6b1), with a real
+# cold load on the box and --live all faces OK before the commit.
+TESTED_UP_TO = {"engine": "0.1.83", "strata": "v0.2.33"}
 
 # repo root (the directory holding strata-router.py; gw/ lives under it)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -45,9 +45,11 @@ function backendOf(n){for(var i=0;i<modelsList.length;i++){if(modelsList[i].mode
 // with the first picture and stops after elastic_idle_s, so calling it "有"
 // would claim it always holds VRAM. Fall back to the engine's boolean (info.images)
 // only when the row carries no vision_mode (an older gateway behind this page).
-function visionTxt(mode,images){
+function visionTxt(mode,images,cfgVision){
   if(mode==="on-demand")return tt("按需","on demand");
   if(mode==="resident")return tt("常驻","resident");
+  if(cfgVision==="on-demand")return tt("按需","on demand");
+  if(cfgVision==="resident")return tt("常驻","resident");
   if(mode==="none")return tt("无","none");
   return images!=null?(images?tt("有","yes"):tt("无","no")):tt("—","–");
 }
@@ -998,7 +1000,7 @@ function updateLive(card,name){
   row(tt("思考等级","reasoning"),cfg.reasoning_effort!=null?cfg.reasoning_effort:tt("default","default"));
   var smp=cfg.sampling||{};
   row(tt("采样默认","sampling"),(smp.temperature!=null||smp.top_p!=null||smp.top_k!=null)?[smp.temperature!=null?("t "+smp.temperature):null,smp.top_p!=null?("p "+smp.top_p):null,smp.top_k!=null?("k "+smp.top_k):null].filter(Boolean).join(" · "):DASH);
-  row(tt("图像输入","vision"),visionTxt(b&&b.vision_mode,info.images));
+  row(tt("图像输入","vision"),visionTxt(b&&b.vision_mode,info.images,cfg.vision));
   rows.push('<div class="srow"><dt>'+esc(tt("显存占用","VRAM"))+'</dt><dd>'+
     (hw&&hw.gpu_mem_used!=null?gbf(hw.gpu_mem_used,1)+" / "+gbf(hw.gpu_mem_total,0)+" GB":(name===selName?esc(DASH):dashLive()))+'</dd></div>');
   var h=rows.join("");

@@ -1,8 +1,8 @@
-# protocol face: Strata v0.2.24 / engine 0.1.72 (compat stamp, 2026-12-05) - the trio
+# protocol face: Strata v0.2.33 / engine 0.1.83 (compat stamp, 2026-12-17) - the trio
 # (this header + gw/config.py TESTED_UP_TO + tests/compat-baseline.json) moves in ONE
 # commit, and both halves now agree again. The strata half rests on a diff-free static
-# scan of v0.2.24; the engine half is the deploy box's OWN reported BUILD.json version
-# (0.1.72, commit de049c2208cb), never a kit re-check or a guess.
+# scan of v0.2.33; the engine half is the deploy box's OWN reported BUILD.json version
+# (0.1.83, commit 158d71b461b2), never a kit re-check or a guess.
 # The fixture was authored at the v0.2.16 face and moved for neither v0.2.23 nor
 # v0.2.24: both drifts were additive (a second preview family, two setup flags gw never
 # calls), and the fourteen pinned route literals are still what this kit answers.

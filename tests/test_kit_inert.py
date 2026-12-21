@@ -188,23 +188,18 @@ def _plant_install(root, sub):
     with open(os.path.join(d, "serve", "server.py"), "w", encoding="utf-8") as fh:
         fh.write("ROUTES = [%s]\n" % ", ".join(
             '"%s"' % r for r in list(_b10["engine_routes"]) + list(_b10.get("console_routes", []))))
-    # a real Windows install keeps .venv/Scripts/python.exe (a plain file):
-    # cmd cannot execute an extensionless bin/python symlink ("the filename,
-    # directory name, or volume label syntax is incorrect"), which made the
-    # canary's probe read nothing and P10 drift on constants the plant itself
-    # generated from the baseline. Plant the layout the OS actually runs -
-    # Scripts/python.exe (a copy) on Windows, bin/python (a symlink) on POSIX -
-    # both sit first in the canary's venv candidate list.
-    if os.name == "nt":
-        vbin = os.path.join(d, ".venv", "Scripts")
-        os.makedirs(vbin, exist_ok=True)
-        if not os.path.exists(os.path.join(vbin, "python.exe")):
-            shutil.copyfile(sys.executable, os.path.join(vbin, "python.exe"))
-    else:
-        vbin = os.path.join(d, ".venv", "bin")
-        os.makedirs(vbin, exist_ok=True)
-        if not os.path.exists(os.path.join(vbin, "python")):
-            os.symlink(sys.executable, os.path.join(vbin, "python"))
+    # the canary's probe runs <shome>/.venv/**/python(.exe). COPYING python.exe
+    # (or symlinking it on POSIX) does not survive: on Windows the copy exits
+    # 0xC0000135 (STATUS_DLL_NOT_FOUND - python's DLLs live next to the base
+    # install, not next to the copy), and a bare symlink loses the venv's
+    # pyvenv.cfg lookup. So plant a REAL venv made by the interpreter that
+    # runs this test; --without-pip keeps it to a second or two per layout.
+    venv_dir = os.path.join(d, ".venv")
+    _mk = subprocess.run([sys.executable, "-m", "venv", "--without-pip", venv_dir],
+                         capture_output=True, text=True, timeout=180)
+    if _mk.returncode != 0:
+        raise RuntimeError("plant: python -m venv failed: %s%s"
+                           % (_mk.stdout, _mk.stderr))
     with open(os.path.join(d, "strata-pinned.json"), "w", encoding="utf-8") as fh:
         json.dump({"model_name": "pinned-model", "args": ["--max-context", "8192"]}, fh)
 
