@@ -25,7 +25,7 @@ from urllib import request as urlrequest
 # --live --ssh win agreed on all faces before the commit.
 # Re-pin (2026-12-17) v0.2.32 -> v0.2.33, engine 0.1.81 -> 0.1.83: same evidence
 # shape - diff-free static scan of tag v0.2.33 (--upstream, all faces OK) and the
-# box's own report after `strata update` (main engine AND the qwen4 shape engine
+# box's own report after `strata update` (main engine AND the secondary shape engine
 # 0.1.83, commit 158d71b461b2; Control 0.1.83; tree v0.2.33 4f07a6b1), with a real
 # cold load on the box and --live all faces OK before the commit.
 TESTED_UP_TO = {"engine": "0.1.83", "strata": "v0.2.33"}

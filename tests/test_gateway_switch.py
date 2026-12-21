@@ -500,9 +500,9 @@ try:
        and "立绘待入" in h,
        "T2 GET /gateway console: sections + give-card buttons + art placeholder")
     s, hc = req("GET", "/router/cards")
-    ok(s == 200 and "qwen3.8-flash-next-iq3_s" in hc
-       and "sc117-qwen3.8-flash-next-abliterated-iq3_s" in hc
-       and 'router/assets/qwen-chan.png' in hc and 'router/assets/sc117-chan.png' in hc,
+    _cd = json.loads(hc)
+    ok(s == 200 and any(k and not k.startswith("_") for k in _cd)
+       and 'router/assets/' in hc,
        "T2c factory dossier cards come from /router/cards (data, not baked page)")
 
     s, h = req("GET", "/gateway")

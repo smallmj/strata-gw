@@ -117,7 +117,7 @@ _QUANT_SPLIT_RE = re.compile(r"-\d{4,6}-of-\d{4,6}$")
 def _vision_fact(arg, cfg):
     """Whether the config declares a picture reader, in the gateway's own
     vocabulary (same values as Backend.vision_mode): "resident", "on-demand"
-    or "none".  Shape engines (NemoChonk, Qwen4) put the reader on the command
+    or "none".  Shape engines put the reader on the command
     line as --vision PATH (plus --vision-mode cpu|gpu) instead of a "vision"
     object, so the card would otherwise claim no image input while the engine
     can read pictures."""
@@ -236,7 +236,7 @@ class Backend:
                             and str(cfg.get(k + "_mode") or "auto").lower() != "off":
                         drafting = "mtp"
                         break
-        # NemoChonk: --dmtp5 names its draft shard (the DMTP-5 layer); the
+        # shape engine: --dmtp5 names its draft shard (the draft-shard layer); the
         # launcher writes drafting "off" because --mtp is not the flag it uses.
         if (not drafting or drafting == "off") and arg("--dmtp5") and cfg.get("mtp") is not False:
             drafting = "dmtp5"
