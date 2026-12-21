@@ -282,6 +282,35 @@ def _set_cfg_key(path: str, key: str) -> None:
         print("[router] cannot set api_key on %s: %s" % (path, e), flush=True)
 
 
+def unify_keys(report: bool = True) -> int:
+    """One-key policy, enforced for configs that already carry a key.
+
+    _finish() only fills a key on a BRAND-NEW config (`if not b.key`), so two
+    engines that were each imported with their own key keep disagreeing forever:
+    the router forwards the client's Authorization to every backend in name
+    order and returns the first 401 - /v1/models answered 401 for EVERY key.
+    Called from the boot path (after rescan) so the gateway always presents
+    one key: the single existing key wins, else gateway.json's
+    default_api_key, else a fresh one; every differing config gets rewritten
+    (and its in-memory key updated). Returns the number of configs rewritten.
+    """
+    paths = sorted(backends.BACKENDS.items(), key=lambda x: x[1].name)
+    keys = {b.key for _path, b in paths if b.key}
+    if len(keys) < 2:
+        return 0
+    key = _gateway_default_key()
+    changed = 0
+    for path, b in paths:
+        if b.key and b.key != key:
+            _set_cfg_key(path, key)
+            b.key = key
+            changed += 1
+            if report:
+                print("[router] one-key policy: unified %s onto the gateway key" % b.name,
+                      flush=True)
+    return changed
+
+
 def _finish(run: dict, known_paths: set) -> list:
     """Success finish line: forced rescan (入册即见), fill the missing key on
     every brand-new config, lay an empty dossier card (nick=model name) for
